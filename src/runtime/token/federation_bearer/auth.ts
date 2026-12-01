@@ -28,9 +28,18 @@ export interface GetTokenResult {
   refresh_token?: string;
 }
 
-function httpsUrl(raw: string): string {
-  if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
-  return `https://${raw.replace(/^\/+/, '')}`;
+function parseHttpEndpoint(raw: string): URL {
+  if (/[\x00-\x20\x7f"<>\\^`{|}]/.test(raw)) {
+    throw new TypeError('HTTP or HTTPS URL contains invalid characters');
+  }
+  const endpoint = raw.replace(/^\/+/, '');
+  const prefix = /^[^:/?#]+:([^/?#]*)/.exec(endpoint);
+  const hasScheme = prefix && !endpoint.startsWith('[') && !/^[0-9]+$/.test(prefix[1]);
+  const url = hasScheme ? raw : `https://${endpoint}`;
+  if (!/^https?:\/\/[^/?#]+/i.test(url)) {
+    throw new TypeError('Expected an absolute HTTP or HTTPS URL with a host');
+  }
+  return new URL(url);
 }
 
 // Successful launch leaves login waiting for its callback; only failures settle this promise.
@@ -47,12 +56,12 @@ function launchBrowser(command: string, args: string[]): Promise<never> {
 
 async function openBrowser(url: string, logger?: Logger): Promise<never> {
   const platform = process.platform;
-  if (platform === 'linux') {
-    if (isWsl()) {
-      logger?.trace('detected WSL, using powershell.exe to open browser');
-      return launchBrowser('powershell.exe', ['-NoProfile', '-NonInteractive', 'Start', url]);
-    }
+  if (platform === 'win32' || (platform === 'linux' && isWsl())) {
+    logger?.trace('using the Windows URL handler to open browser');
+    return launchBrowser('rundll32.exe', ['url.dll,FileProtocolHandler', url]);
+  }
 
+  if (platform === 'linux') {
     // Probe common browser open providers and pick the first available one.
     const providers = ['xdg-open', 'x-www-browser', 'www-browser'];
     for (const provider of providers) {
@@ -76,9 +85,6 @@ async function openBrowser(url: string, logger?: Logger): Promise<never> {
   if (platform === 'darwin') {
     logger?.trace('detected darwin, using open to open browser');
     return launchBrowser('open', [url]);
-  } else if (platform === 'win32') {
-    logger?.trace('detected win32, using start to open browser');
-    return launchBrowser('cmd', ['/c', 'start', '', url]);
   } else {
     logger?.trace('unknown platform, using xdg-open to open browser', { platform });
     return launchBrowser('xdg-open', [url]);
@@ -101,7 +107,7 @@ function doHttpRequest(
     const isHttps = u.protocol === 'https:';
     const opts = {
       protocol: u.protocol,
-      hostname: u.hostname,
+      hostname: u.hostname.startsWith('[') ? u.hostname.slice(1, -1) : u.hostname,
       port: u.port || (isHttps ? 443 : 80),
       path: u.pathname + (u.search || ''),
       method,
@@ -143,6 +149,7 @@ function doHttpRequest(
  * and waits until the browser redirects to the local server. `timeoutMs`
  * limits that wait. The returned verifier is secret and is required by
  * {@link getToken}.
+ * The authorization endpoint must be a valid HTTP or HTTPS address.
  */
 export async function getCode(params: {
   clientId: string;
@@ -154,6 +161,7 @@ export async function getCode(params: {
   logger?: Logger;
 }): Promise<{ code: string; state: string; redirectUri: string; verifier: string }> {
   const { clientId, authEndpoint, federationId, writer, noBrowserOpen, timeoutMs, logger } = params;
+  const base = new URL(AUTH_ENDPOINT, parseHttpEndpoint(authEndpoint));
   const pkce = new PKCE();
   const cb = new CallbackHandler(logger?.child('callback'));
   try {
@@ -164,7 +172,6 @@ export async function getCode(params: {
       redirectUri,
     });
 
-    const base = new URL(AUTH_ENDPOINT, httpsUrl(authEndpoint));
     base.searchParams.set('response_type', 'code');
     base.searchParams.set('client_id', clientId);
     base.searchParams.set('scope', 'openid');
@@ -198,6 +205,7 @@ export async function getCode(params: {
 /**
  * Exchanges an authorization code and PKCE verifier for OAuth tokens.
  *
+ * The token endpoint must be a valid HTTP or HTTPS address.
  * The function rejects non-success HTTP responses. Treat the returned access
  * token and optional refresh token as secrets.
  */
@@ -212,7 +220,7 @@ export async function getToken(params: {
   timeoutMs?: number;
 }): Promise<GetTokenResult> {
   const { clientId, tokenEndpoint, code, redirectUri, verifier, ca, logger } = params;
-  const url = new URL(TOKEN_ENDPOINT, httpsUrl(tokenEndpoint)).toString();
+  const url = new URL(TOKEN_ENDPOINT, parseHttpEndpoint(tokenEndpoint)).toString();
   logger?.trace('exchanging code for token', {
     url,
     redirectUri,
