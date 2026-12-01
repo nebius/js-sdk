@@ -36,10 +36,20 @@ function parseHttpEndpoint(raw: string): URL {
   const prefix = /^[^:/?#]+:([^/?#]*)/.exec(endpoint);
   const hasScheme = prefix && !endpoint.startsWith('[') && !/^[0-9]+$/.test(prefix[1]);
   const url = hasScheme ? raw : `https://${endpoint}`;
-  if (!/^https?:\/\/[^/?#]+/i.test(url)) {
+  const parts = /^https?:\/\/[^/?#]+(\/[^?#]*)?(?:\?[^#]*)?(?:#(.*))?$/is.exec(url);
+  if (!parts) {
     throw new TypeError('Expected an absolute HTTP or HTTPS URL with a host');
   }
-  return new URL(url);
+  const [, path = '', fragment = ''] = parts;
+  const invalidEscape = /%(?![0-9a-f]{2})/i;
+  if (invalidEscape.test(path) || invalidEscape.test(fragment)) {
+    throw new TypeError('HTTP or HTTPS URL contains an invalid path or fragment escape');
+  }
+  try {
+    return new URL(url);
+  } catch {
+    throw new TypeError('Invalid HTTP or HTTPS URL');
+  }
 }
 
 // Successful launch leaves login waiting for its callback; only failures settle this promise.
@@ -150,6 +160,7 @@ function doHttpRequest(
  * limits that wait. The returned verifier is secret and is required by
  * {@link getToken}.
  * The authorization endpoint must be a valid HTTP or HTTPS address.
+ * The SDK uses HTTPS when the endpoint has no scheme.
  */
 export async function getCode(params: {
   clientId: string;
@@ -206,6 +217,7 @@ export async function getCode(params: {
  * Exchanges an authorization code and PKCE verifier for OAuth tokens.
  *
  * The token endpoint must be a valid HTTP or HTTPS address.
+ * The SDK uses HTTPS when the endpoint has no scheme.
  * The function rejects non-success HTTP responses. Treat the returned access
  * token and optional refresh token as secrets.
  */

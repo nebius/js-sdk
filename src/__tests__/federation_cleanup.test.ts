@@ -25,6 +25,18 @@ test.each([
   'file://auth.example',
   'file:/tmp/idp',
   'https://auth.example/\n',
+  'https://auth.example:abc',
+  'https://auth.example:65536',
+  'https://%',
+  'https://idp%00.example.test',
+  'https://idp%25.example.test',
+  'https://192.168.1.256',
+  'https://idp].example.test',
+  'https://[example.test]',
+  'https://[127.0.0.1]',
+  'https://[::1]example.test',
+  'https://auth.example/%zz',
+  'https://auth.example/#%zz',
 ])('federation rejects invalid endpoint %j before starting login', async (authEndpoint) => {
   const writer = jest.fn();
   const listen = jest.spyOn(CallbackHandler.prototype, 'listenAndServe');
@@ -40,7 +52,11 @@ test.each([
 });
 
 test.each([
-  ['linux', 'auth.example:8443?return=https://example.com', 'auth.example:8443'],
+  [
+    'linux',
+    'auth.example:8443/path%20part?return=https://example.com#fragment%20text',
+    'auth.example:8443',
+  ],
   ['win32', 'http:8443', 'http:8443'],
 ] as const)(
   'federation passes the full URL to the Windows URL handler on %s',
