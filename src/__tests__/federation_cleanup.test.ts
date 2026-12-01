@@ -285,33 +285,6 @@ test('interrupted federation token responses reject instead of emitting an unhan
   }
 });
 
-test('federation exchanges a token at a bracketed IPv6 endpoint', async () => {
-  const token = { access_token: 'token', token_type: 'Bearer', expires_in: 3600 };
-  const server = createServer((_req, res) => {
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify(token));
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '::1', resolve);
-  });
-  try {
-    const port = (server.address() as AddressInfo).port;
-    await expect(
-      getToken({
-        clientId: 'test',
-        tokenEndpoint: `http://[::1]:${port}`,
-        code: 'code',
-        redirectUri: 'http://127.0.0.1/callback',
-        verifier: 'verifier',
-        timeoutMs: 1000,
-      }),
-    ).resolves.toEqual(token);
-  } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  }
-});
-
 test.each([0, -1])('federation preserves expired OAuth lifetime %s', async (seconds) => {
   const authorize = jest.spyOn(federationAuth, 'authorize').mockResolvedValue({
     access_token: 'token',

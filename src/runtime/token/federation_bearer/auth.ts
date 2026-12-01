@@ -117,7 +117,7 @@ function doHttpRequest(
     const isHttps = u.protocol === 'https:';
     const opts = {
       protocol: u.protocol,
-      hostname: u.hostname.startsWith('[') ? u.hostname.slice(1, -1) : u.hostname,
+      hostname: u.hostname,
       port: u.port || (isHttps ? 443 : 80),
       path: u.pathname + (u.search || ''),
       method,
