@@ -183,6 +183,10 @@ renewal and recovery behavior. SDK shutdown closes all providers.
 
 ### Migration from previous JS releases
 
+Interactive federation login requires a valid HTTP or HTTPS endpoint. The SDK
+uses HTTPS when the endpoint has no scheme. Use valid percent escapes in the
+path and fragment.
+
 Cached impersonation uses the actor's positive acquisition budget plus five
 seconds for token exchange. Interactive federation login no longer has the
 fixed five-second impersonation limit. Set `refreshRequestTimeoutMs` on

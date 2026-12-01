@@ -10,11 +10,94 @@ import { FederationAccountBearer } from '../runtime/token/federation_account.js'
 import * as federationAuth from '../runtime/token/federation_bearer/auth.js';
 import { getCode, getToken } from '../runtime/token/federation_bearer/auth.js';
 import { FederationBearer } from '../runtime/token/federation_bearer/index.js';
+import { isWsl } from '../runtime/token/federation_bearer/is_wsl.js';
 import { CallbackHandler } from '../runtime/token/federation_bearer/server.js';
 import { TimeoutError, withTimeout } from '../runtime/util/cancelable.js';
 
 jest.mock('child_process', () => ({ spawn: jest.fn(), spawnSync: jest.fn() }));
-jest.mock('../runtime/token/federation_bearer/is_wsl.js', () => ({ isWsl: () => false }));
+jest.mock('../runtime/token/federation_bearer/is_wsl.js', () => ({ isWsl: jest.fn(() => false) }));
+
+test.each([
+  'http://127.0.0.1:9|invalid',
+  'https://auth.example/invalid|path',
+  'https:///oauth2',
+  'https:/auth.example',
+  'file://auth.example',
+  'file:/tmp/idp',
+  'https://auth.example/\n',
+  'https://auth.example:abc',
+  'https://auth.example:65536',
+  'https://%',
+  'https://idp%00.example.test',
+  'https://idp%25.example.test',
+  'https://192.168.1.256',
+  'https://idp].example.test',
+  'https://[example.test]',
+  'https://[127.0.0.1]',
+  'https://[::1]example.test',
+  'https://auth.example/%zz',
+  'https://auth.example/#%zz',
+])('federation rejects invalid endpoint %j before starting login', async (authEndpoint) => {
+  const writer = jest.fn();
+  const listen = jest.spyOn(CallbackHandler.prototype, 'listenAndServe');
+  try {
+    await expect(
+      getCode({ clientId: 'test', authEndpoint, federationId: '', writer, timeoutMs: 10 }),
+    ).rejects.toThrow('HTTP or HTTPS URL');
+    expect(listen).not.toHaveBeenCalled();
+    expect(writer).not.toHaveBeenCalled();
+  } finally {
+    listen.mockRestore();
+  }
+});
+
+test.each([
+  [
+    'linux',
+    'auth.example:8443/path%20part?return=https://example.com#fragment%20text',
+    'auth.example:8443',
+  ],
+  ['win32', 'http:8443', 'http:8443'],
+] as const)(
+  'federation passes the full URL to the Windows URL handler on %s',
+  async (platform, authEndpoint, authority) => {
+    const originalPlatform = process.platform;
+    Object.defineProperty(process, 'platform', { value: platform });
+    jest.mocked(isWsl).mockReturnValue(platform === 'linux');
+    const child = Object.assign(new EventEmitter(), { unref: jest.fn() });
+    const spawnMock = jest.mocked(spawn);
+    spawnMock.mockImplementationOnce(() => {
+      setImmediate(() => child.emit('exit', 1, null));
+      return child as unknown as ChildProcess;
+    });
+    const writer = jest.fn();
+    try {
+      await expect(
+        getCode({
+          clientId: 'a&b',
+          authEndpoint,
+          federationId: '',
+          writer,
+          timeoutMs: 1000,
+        }),
+      ).rejects.toThrow('Browser launcher exited with 1.');
+      const url = writer.mock.calls[0][0]
+        .replace('Open this URL to continue authentication: ', '')
+        .trim();
+      expect(url).toContain(
+        `https://${authority}/oauth2/authorize?response_type=code&client_id=a%26b`,
+      );
+      expect(spawnMock).toHaveBeenLastCalledWith(
+        'rundll32.exe',
+        ['url.dll,FileProtocolHandler', url],
+        { detached: true, stdio: 'ignore' },
+      );
+    } finally {
+      jest.mocked(isWsl).mockReturnValue(false);
+      Object.defineProperty(process, 'platform', { value: originalPlatform });
+    }
+  },
+);
 
 test.each(['timeout', 'writer'] as const)(
   'federation %s failure closes the callback server',
