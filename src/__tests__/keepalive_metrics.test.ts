@@ -95,7 +95,7 @@ describe('gRPC keepalive settings', () => {
   });
 
   test('uses public GoSDK-compatible defaults', () => {
-    const sdk = new SDK({ insecure: true });
+    const sdk = new SDK({ userAgentPrefix: 'js-sdk-test', insecure: true });
     const opts = sdk.getAddressOptions('127.0.0.1:1');
 
     expect(opts['grpc.keepalive_time_ms']).toBe(DEFAULT_KEEPALIVE_TIME_MS);
@@ -110,7 +110,7 @@ describe('gRPC keepalive settings', () => {
     process.env[ENV_GRPC_KEEPALIVE_TIMEOUT] = '12s';
     process.env[ENV_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM] = 'false';
 
-    const sdk = new SDK({ insecure: true });
+    const sdk = new SDK({ userAgentPrefix: 'js-sdk-test', insecure: true });
     const opts = sdk.getAddressOptions('127.0.0.1:1');
 
     expect(opts['grpc.keepalive_time_ms']).toBe(45_000);
@@ -130,10 +130,11 @@ describe('gRPC keepalive settings', () => {
   });
 
   test('can be disabled or overridden by explicit client options', () => {
-    const disabled = new SDK({ insecure: true, keepalive: false });
+    const disabled = new SDK({ userAgentPrefix: 'js-sdk-test', insecure: true, keepalive: false });
     expect(disabled.getAddressOptions('127.0.0.1:1')['grpc.keepalive_time_ms']).toBeUndefined();
 
     const disabledWithZeroTimeout = new SDK({
+      userAgentPrefix: 'js-sdk-test',
       insecure: true,
       keepalive: {
         timeMs: 0,
@@ -146,12 +147,13 @@ describe('gRPC keepalive settings', () => {
 
     process.env[ENV_GRPC_KEEPALIVE_TIME] = '0';
     process.env[ENV_GRPC_KEEPALIVE_TIMEOUT] = '0';
-    const disabledFromEnv = new SDK({ insecure: true });
+    const disabledFromEnv = new SDK({ userAgentPrefix: 'js-sdk-test', insecure: true });
     expect(
       disabledFromEnv.getAddressOptions('127.0.0.1:1')['grpc.keepalive_time_ms'],
     ).toBeUndefined();
 
     const overridden = new SDK({
+      userAgentPrefix: 'js-sdk-test',
       clientOptions: {
         'grpc.keepalive_time_ms': 5,
       },
@@ -162,20 +164,27 @@ describe('gRPC keepalive settings', () => {
 
   test('validates invalid environment values', () => {
     process.env[ENV_GRPC_KEEPALIVE_TIMEOUT] = '0';
-    expect(() => new SDK({ insecure: true })).toThrow('must be positive');
+    expect(() => new SDK({ userAgentPrefix: 'js-sdk-test', insecure: true })).toThrow(
+      'must be positive',
+    );
 
     process.env[ENV_GRPC_KEEPALIVE_TIMEOUT] = '-1s';
-    expect(() => new SDK({ insecure: true })).toThrow('must not be negative');
+    expect(() => new SDK({ userAgentPrefix: 'js-sdk-test', insecure: true })).toThrow(
+      'must not be negative',
+    );
 
     process.env[ENV_GRPC_KEEPALIVE_TIMEOUT] = '10s';
     process.env[ENV_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM] = 'sometimes';
-    expect(() => new SDK({ insecure: true })).toThrow(ENV_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM);
+    expect(() => new SDK({ userAgentPrefix: 'js-sdk-test', insecure: true })).toThrow(
+      ENV_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM,
+    );
   });
 
   test('validates explicit keepalive option types at runtime', () => {
     expect(
       () =>
         new SDK({
+          userAgentPrefix: 'js-sdk-test',
           insecure: true,
           keepalive: {
             permitWithoutStream: 'false' as unknown as boolean,
@@ -214,6 +223,7 @@ describe('public metrics callbacks', () => {
     };
     const expiresAt = new Date(Date.now() + 60_000);
     const sdk = new SDK({
+      userAgentPrefix: 'js-sdk-test',
       credentials: new Token('test-token', expiresAt),
       insecure: true,
       metrics,
@@ -239,6 +249,7 @@ describe('public metrics callbacks', () => {
 
   test('metrics callback errors do not affect auth flow', async () => {
     const sdk = new SDK({
+      userAgentPrefix: 'js-sdk-test',
       credentials: new Token('test-token', new Date(Date.now() + 60_000)),
       insecure: true,
       metrics: {
@@ -264,7 +275,7 @@ describe('public metrics callbacks', () => {
     const metrics: MetricsLike = {
       tokenAcquire: (metric) => acquired.push(metric),
     };
-    const sdk = new SDK({ insecure: true, metrics });
+    const sdk = new SDK({ userAgentPrefix: 'js-sdk-test', insecure: true, metrics });
     const bearer = new SequenceBearer('custom/test', [
       new Token('late-token', new Date(Date.now() + 60_000)),
     ]);
@@ -292,6 +303,7 @@ describe('public metrics callbacks', () => {
       tokenAcquire: (metric) => acquired.push(metric),
     };
     const sdk = new SDK({
+      userAgentPrefix: 'js-sdk-test',
       credentials: { tokenFile },
       insecure: true,
       metrics,
@@ -323,6 +335,7 @@ describe('public metrics callbacks', () => {
       tokenAcquire: (metric) => acquired.push(metric),
     };
     const sdk = new SDK({
+      userAgentPrefix: 'js-sdk-test',
       credentials: { tokenFile: join(dir, 'missing-token.txt') },
       insecure: true,
       metrics,
@@ -494,7 +507,12 @@ describe('public metrics callbacks', () => {
 
       expect(() => {
         const config = new Config({ configFile });
-        new SDK({ configReader: config, insecure: true, metrics: throwingMetrics });
+        new SDK({
+          userAgentPrefix: 'js-sdk-test',
+          configReader: config,
+          insecure: true,
+          metrics: throwingMetrics,
+        });
       }).not.toThrow();
     } finally {
       rmSync(dir, { force: true, recursive: true });
@@ -686,7 +704,7 @@ describe('public metrics callbacks', () => {
       };
 
       const config = new Config({ configFile });
-      new SDK({ configReader: config, insecure: true, metrics });
+      new SDK({ userAgentPrefix: 'js-sdk-test', configReader: config, insecure: true, metrics });
 
       expect(configEvents).toEqual(
         expect.arrayContaining([
@@ -729,7 +747,12 @@ describe('public metrics callbacks', () => {
       };
 
       const config = new Config({ configFile, metrics: readerMetrics });
-      new SDK({ configReader: config, insecure: true, metrics: sdkMetrics });
+      new SDK({
+        userAgentPrefix: 'js-sdk-test',
+        configReader: config,
+        insecure: true,
+        metrics: sdkMetrics,
+      });
 
       expect(readerEvents).toEqual([
         expect.objectContaining({ kind: 'configLoad', result: 'success', source: 'file' }),
@@ -762,7 +785,7 @@ describe('public metrics callbacks', () => {
       setAuthMetrics: jest.fn(),
     };
 
-    new SDK({ configReader: reader, insecure: true, metrics });
+    new SDK({ userAgentPrefix: 'js-sdk-test', configReader: reader, insecure: true, metrics });
 
     expect(reader.setAuthMetrics).toHaveBeenCalledWith(metrics);
     expect(configEvents).toEqual([
@@ -787,7 +810,7 @@ describe('public metrics callbacks', () => {
       setMetrics: jest.fn(),
     };
 
-    new SDK({ configReader: reader, insecure: true, metrics });
+    new SDK({ userAgentPrefix: 'js-sdk-test', configReader: reader, insecure: true, metrics });
 
     expect(reader.setMetrics).toHaveBeenCalledWith(metrics);
     expect(configEvents).toEqual([

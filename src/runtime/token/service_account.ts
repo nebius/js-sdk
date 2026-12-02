@@ -64,7 +64,7 @@ export class ServiceAccountBearer extends Bearer {
        * SDK used for the token-exchange RPC.
        *
        * Required for a prebuilt bearer. As an easier alternative, pass raw
-       * service-account values to `new SDK({ credentials: ... })`.
+       * service-account values through `SDKOptions.credentials`.
        */
       sdk?: SDKInterface | Promise<SDKInterface> | null;
       /** PEM private key. Required only when `serviceAccount` is an ID string. */

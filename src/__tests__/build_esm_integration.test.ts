@@ -70,7 +70,7 @@ default: p1
       const cfg = new Config({ configFile: ${JSON.stringify(cfgPath)}, profile: 'p1', noEnv: true, noParentId: true });
       // Minimal resolver that always returns the provided address
       const resolver = { resolve: () => ${JSON.stringify(address)} };
-      const sdk = new SDK({ configReader: cfg, insecure: true, resolver });
+      const sdk = new SDK({ userAgentPrefix: 'js-sdk-build-test', configReader: cfg, insecure: true, resolver });
       const userAgent = sdk.getAddressOptions(${JSON.stringify(address)})['grpc.primary_user_agent'];
       const expected = \`nebius-js-sdk/\${VERSION} (node/\${process.versions.node.split('.')[0]}; \${process.platform}/\${process.arch}; esm)\`;
       if (!userAgent.includes(expected)) throw new Error(\`Unexpected user agent: \${userAgent}\`);

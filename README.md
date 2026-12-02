@@ -55,6 +55,9 @@ The package provides both formats:
 
 ## Initialize the SDK
 
+The SDK requires a non-empty user-agent prefix. If you upgrade from a release
+that allowed an omitted prefix, add `userAgentPrefix` to each `new SDK(...)` call.
+
 Set
 [`SDKOptions.userAgentPrefix`](https://nebius.github.io/js-sdk/interfaces/sdk.SDKOptions.html#useragentprefix)
 in each SDK constructor. Use a value that identifies your application and
@@ -254,6 +257,10 @@ The SDK adds the Node.js major version, operating system, CPU architecture, and
 module format to the user-agent. Set `userAgentPrefix` to identify your
 application or framework integration. The SDK does not identify frameworks
 automatically.
+
+If you write a library that wraps the SDK, accept the application's prefix.
+Append your library name before passing the value to `userAgentPrefix`.
+For example, pass `example-application/1.0 example-library/2.0`.
 
 You can also set `grpc.primary_user_agent` or `grpc.secondary_user_agent` in
 [`SDKOptions.clientOptions`](https://nebius.github.io/js-sdk/interfaces/sdk.SDKOptions.html#clientoptions)

@@ -206,10 +206,11 @@ export interface SDKOptions {
   federationInvitationTimeoutMs?: number;
   /**
    * Adds the application name and version before the SDK user-agent.
+   * The value must contain a character other than whitespace.
    *
    * Use a stable value such as `example-application/1.0`.
    */
-  userAgentPrefix?: string;
+  userAgentPrefix: string;
   /** Configures gRPC keepalive, or disables it when set to `false`. */
   keepalive?: KeepaliveOptions | false;
   /** Receives configuration and authorization metrics. Callback errors are ignored. */
@@ -306,10 +307,15 @@ export class SDK implements SDKInterface {
    * settings. It does not send an API request. Some credential types defer
    * network access until the first authenticated request.
    *
-   * @throws {Error} A supplied configuration reader can throw when its
-   * configuration is invalid.
+   * @throws {TypeError} The user-agent prefix is missing or blank.
+   * @throws {Error} The configuration reader rejects invalid configuration.
    */
-  constructor(options?: SDKOptions) {
+  constructor(options: SDKOptions) {
+    const userAgentPrefix = options?.userAgentPrefix;
+    if (typeof userAgentPrefix !== 'string' || userAgentPrefix.trim() === '') {
+      throw new TypeError('SDKOptions.userAgentPrefix must be a non-empty string');
+    }
+
     this._requestOptions = {
       ...options?.requestOptions,
       authorizationOptions: options?.requestOptions?.authorizationOptions
@@ -444,13 +450,7 @@ export class SDK implements SDKInterface {
 
     const nodeMajor = process.versions.node.split('.')[0];
     const moduleFormat = typeof require === 'function' ? 'cjs' : 'esm';
-    let userAgent = `nebius-js-sdk/${VERSION} (node/${nodeMajor}; ${process.platform}/${process.arch}; ${moduleFormat})`;
-    if (options?.userAgentPrefix) {
-      userAgent = `${options.userAgentPrefix} ${userAgent}`;
-    } else {
-      this._logger.warn('SDKOptions.userAgentPrefix will become mandatory in a future release');
-    }
-    this._userAgent = userAgent;
+    this._userAgent = `${userAgentPrefix} nebius-js-sdk/${VERSION} (node/${nodeMajor}; ${process.platform}/${process.arch}; ${moduleFormat})`;
     this._logger.debug('Using user agent', { userAgent: this._userAgent });
 
     // Initialize authorization provider based on provided credentials or config

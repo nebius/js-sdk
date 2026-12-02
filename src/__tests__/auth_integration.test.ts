@@ -272,6 +272,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(
@@ -335,6 +336,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(
@@ -384,6 +386,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(
@@ -436,6 +439,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(
@@ -489,6 +493,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(
@@ -551,6 +556,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(
@@ -659,6 +665,7 @@ default: p1
       });
 
       const sdk = new SDK({
+        userAgentPrefix: 'js-sdk-test',
         configReader: cfg,
         insecure: true,
         resolver: new Basic('nebius.compute.v1.*', compute.address),
@@ -748,6 +755,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(
@@ -810,6 +818,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(
@@ -868,6 +877,7 @@ default: p1
             noParentId: true,
           });
           const sdk = new SDK({
+            userAgentPrefix: 'js-sdk-test',
             configReader: cfg,
             insecure: true,
             resolver: new Basic('nebius.compute.v1.*', addr.compute),
@@ -916,6 +926,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Basic('nebius.compute.v1.*', addr.compute),
@@ -972,6 +983,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(
@@ -1049,6 +1061,7 @@ default: p1
           noParentId: true,
         });
         const sdk = new SDK({
+          userAgentPrefix: 'js-sdk-test',
           configReader: cfg,
           insecure: true,
           resolver: new Chain(

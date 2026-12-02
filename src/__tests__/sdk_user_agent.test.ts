@@ -1,22 +1,23 @@
-import { Level } from '../runtime/util/logging.js';
 import { SDK } from '../sdk.js';
 
-const warning = 'SDKOptions.userAgentPrefix will become mandatory in a future release';
-
 describe('SDK user-agent prefix', () => {
-  test('warns when the prefix is not set', () => {
-    const log = jest.fn();
+  const error = 'SDKOptions.userAgentPrefix must be a non-empty string';
 
-    new SDK({ insecure: true, logger: { log } });
-
-    expect(log).toHaveBeenCalledWith(Level.WARN, warning, {}, 'nebius.sdk', -1);
+  test('rejects a missing prefix at runtime', () => {
+    // @ts-expect-error Test a JavaScript caller without the required field.
+    expect(() => new SDK({ insecure: true })).toThrow(new TypeError(error));
   });
 
-  test('does not warn when the prefix is set', () => {
-    const log = jest.fn();
+  test.each(['', ' \t '])('rejects a blank prefix %j', (userAgentPrefix) => {
+    expect(() => new SDK({ userAgentPrefix })).toThrow(new TypeError(error));
+  });
 
-    new SDK({ insecure: true, logger: { log }, userAgentPrefix: 'example-application/1.0' });
+  test('sends the application prefix before the SDK user-agent', async () => {
+    const sdk = new SDK({ userAgentPrefix: 'example-application/1.0' });
 
-    expect(log).not.toHaveBeenCalledWith(Level.WARN, warning, {}, 'nebius.sdk', -1);
+    expect(sdk.getAddressOptions('localhost:1')['grpc.primary_user_agent']).toMatch(
+      /^example-application\/1\.0 nebius-js-sdk\//,
+    );
+    await sdk.close();
   });
 });
