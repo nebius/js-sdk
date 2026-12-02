@@ -12,8 +12,8 @@ describe('SDK user-agent prefix', () => {
     expect(() => new SDK({ userAgentPrefix })).toThrow(new TypeError(error));
   });
 
-  test('sends the application prefix before the SDK user-agent', async () => {
-    const sdk = new SDK({ userAgentPrefix: 'example-application/1.0' });
+  test('sends the trimmed application prefix before the SDK user-agent', async () => {
+    const sdk = new SDK({ userAgentPrefix: ' \texample-application/1.0\t ' });
 
     expect(sdk.getAddressOptions('localhost:1')['grpc.primary_user_agent']).toMatch(
       /^example-application\/1\.0 nebius-js-sdk\//,

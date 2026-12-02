@@ -311,8 +311,9 @@ export class SDK implements SDKInterface {
    * @throws {Error} The configuration reader rejects invalid configuration.
    */
   constructor(options: SDKOptions) {
-    const userAgentPrefix = options?.userAgentPrefix;
-    if (typeof userAgentPrefix !== 'string' || userAgentPrefix.trim() === '') {
+    const prefix = options?.userAgentPrefix;
+    const userAgentPrefix = typeof prefix === 'string' ? prefix.trim() : '';
+    if (userAgentPrefix === '') {
       throw new TypeError('SDKOptions.userAgentPrefix must be a non-empty string');
     }
 
