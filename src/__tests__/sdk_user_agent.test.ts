@@ -12,11 +12,39 @@ describe('SDK user-agent prefix', () => {
     expect(() => new SDK({ userAgentPrefix })).toThrow(new TypeError(error));
   });
 
-  test('sends the trimmed application prefix before the SDK user-agent', async () => {
-    const sdk = new SDK({ userAgentPrefix: ' \texample-application/1.0\t ' });
+  test.each([
+    'Example-Application',
+    'example.application/1.0',
+    'example_application',
+    'example--application',
+    '-example-application',
+    'example-application-',
+    'éxample-application',
+  ])('rejects an invalid application name %j', (userAgentPrefix) => {
+    expect(() => new SDK({ userAgentPrefix })).toThrow(
+      new TypeError('SDKOptions.userAgentPrefix must start with an application name in kebab-case'),
+    );
+  });
+
+  test.each(['\x00', '\r', '\n', '\x7f'])(
+    'rejects an invalid control character %j',
+    (character) => {
+      const userAgentPrefix = `example-application${character} example-library`;
+      expect(() => new SDK({ userAgentPrefix })).toThrow(
+        new TypeError(
+          'SDKOptions.userAgentPrefix contains a character that is invalid in an HTTP header',
+        ),
+      );
+    },
+  );
+
+  test('sends the trimmed application and library identifiers before the SDK user-agent', async () => {
+    const sdk = new SDK({
+      userAgentPrefix: ' \texample-application/1.0\texample-library/2.0\t ',
+    });
 
     expect(sdk.getAddressOptions('localhost:1')['grpc.primary_user_agent']).toMatch(
-      /^example-application\/1\.0 nebius-js-sdk\//,
+      /^example-application\/1\.0\texample-library\/2\.0 nebius-js-sdk\//,
     );
     await sdk.close();
   });

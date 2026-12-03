@@ -205,10 +205,12 @@ export interface SDKOptions {
   /** Limits federation authorization in milliseconds. */
   federationInvitationTimeoutMs?: number;
   /**
-   * Adds the application name and version before the SDK user-agent.
-   * The value must contain a character other than whitespace.
+   * Adds the application name before the SDK user-agent.
+   * Start with an ASCII kebab-case name such as `example-application`.
+   * The name can contain lowercase letters and digits, with single hyphens between words.
+   * You can include a version and library identifiers.
    *
-   * Use a stable value such as `example-application/1.0`.
+   * For example, use `example-application/1.0 example-library/2.0`.
    */
   userAgentPrefix: string;
   /** Configures gRPC keepalive, or disables it when set to `false`. */
@@ -241,6 +243,8 @@ export interface SDKOptions {
 }
 
 const DEFAULT_CLOSE_TIMEOUT = 20000;
+const INVALID_USER_AGENT_CONTROL_CHARACTER = /[\x00-\x08\x0a-\x1f\x7f]/;
+const USER_AGENT_APPLICATION_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*([ \t/]|$)/;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -307,7 +311,7 @@ export class SDK implements SDKInterface {
    * settings. It does not send an API request. Some credential types defer
    * network access until the first authenticated request.
    *
-   * @throws {TypeError} The user-agent prefix is missing or blank.
+   * @throws {TypeError} The user-agent prefix is missing, blank, or invalid.
    * @throws {Error} The configuration reader rejects invalid configuration.
    */
   constructor(options: SDKOptions) {
@@ -315,6 +319,16 @@ export class SDK implements SDKInterface {
     const userAgentPrefix = typeof prefix === 'string' ? prefix.trim() : '';
     if (userAgentPrefix === '') {
       throw new TypeError('SDKOptions.userAgentPrefix must be a non-empty string');
+    }
+    if (INVALID_USER_AGENT_CONTROL_CHARACTER.test(userAgentPrefix)) {
+      throw new TypeError(
+        'SDKOptions.userAgentPrefix contains a character that is invalid in an HTTP header',
+      );
+    }
+    if (!USER_AGENT_APPLICATION_PATTERN.test(userAgentPrefix)) {
+      throw new TypeError(
+        'SDKOptions.userAgentPrefix must start with an application name in kebab-case',
+      );
     }
 
     this._requestOptions = {
