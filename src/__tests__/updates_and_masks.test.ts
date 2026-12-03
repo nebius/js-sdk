@@ -194,6 +194,7 @@ describe('updates and masks — InstanceService.Update with list field', () => {
     });
 
     const sdk = new SDK({
+      userAgentPrefix: 'js-sdk-test',
       insecure: true,
       resolver: new Basic('nebius.compute.v1.*', address),
     });

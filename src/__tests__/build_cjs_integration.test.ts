@@ -73,6 +73,7 @@ default: p1
     });
 
     const sdk = new SDK({
+      userAgentPrefix: 'js-sdk-test',
       configReader: cfg,
       insecure: true,
       resolver: new Basic('nebius.compute.v1.*', address),

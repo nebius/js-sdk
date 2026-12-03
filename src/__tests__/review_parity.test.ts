@@ -139,6 +139,7 @@ describe('reviewed SDK parity edge cases', () => {
         );
       });
       const sdk = new SDK({
+        userAgentPrefix: 'js-sdk-test',
         insecure: true,
         resolver: new Basic('nebius.common.v1.OperationService', `127.0.0.1:${port}`),
       });

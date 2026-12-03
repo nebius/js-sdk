@@ -55,10 +55,15 @@ The package provides both formats:
 
 ## Initialize the SDK
 
+The SDK requires a non-empty user-agent prefix. If you upgrade from a release
+that allowed an omitted prefix, add `userAgentPrefix` to each `new SDK(...)` call.
+Replace dots in application names with hyphens, for example `compute.instance`
+with `compute-instance`.
+
 Set
 [`SDKOptions.userAgentPrefix`](https://nebius.github.io/js-sdk/interfaces/sdk.SDKOptions.html#useragentprefix)
 in each SDK constructor. Use a value that identifies your application and
-version. The examples use `example-application/1.0`.
+optionally its version. The examples use `example-application/1.0`.
 
 The following example creates an SDK without credentials:
 
@@ -254,6 +259,21 @@ The SDK adds the Node.js major version, operating system, CPU architecture, and
 module format to the user-agent. Set `userAgentPrefix` to identify your
 application or framework integration. The SDK does not identify frameworks
 automatically.
+
+Start the prefix with the application name. For application and library names,
+use ASCII kebab-case with lowercase letters, digits, and single hyphens between
+words. You can append a slash and a version to each name. Versions can contain
+lowercase letters, digits, dots, and hyphens.
+
+A name, with or without a version, can be followed by a comment in parentheses,
+such as `(prod; region/eu-west1)`. Use the same name and optional version format
+for comment entries. Separate entries with semicolons and an optional single
+space. Separate names and comments with single spaces. Omit leading and
+trailing spaces.
+
+If you write a library that wraps the SDK, accept the application's prefix.
+Append your library name before passing the value to `userAgentPrefix`.
+For example, pass `example-application/1.0 example-library/2.0`.
 
 You can also set `grpc.primary_user_agent` or `grpc.secondary_user_agent` in
 [`SDKOptions.clientOptions`](https://nebius.github.io/js-sdk/interfaces/sdk.SDKOptions.html#clientoptions)

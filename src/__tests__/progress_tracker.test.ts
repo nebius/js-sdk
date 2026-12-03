@@ -168,7 +168,7 @@ describe('Operation progress tracker', () => {
       server.addService(OperationServiceService, impl);
     });
 
-    const sdk = new SDK({ insecure: true });
+    const sdk = new SDK({ userAgentPrefix: 'js-sdk-test', insecure: true });
     const service = new OperationServiceClient(sdk, address);
     const operation = new OperationWrapper(op0, service, sdk.logger.child('operation'));
 
@@ -272,6 +272,7 @@ describe('mlflow v1alpha1 operations', () => {
     });
 
     const sdk = new SDK({
+      userAgentPrefix: 'js-sdk-test',
       insecure: true,
       resolver: new Basic('nebius.msp.mlflow.v1alpha1.*', address),
     });
