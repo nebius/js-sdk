@@ -57,8 +57,6 @@ The package provides both formats:
 
 The SDK requires a non-empty user-agent prefix. If you upgrade from a release
 that allowed an omitted prefix, add `userAgentPrefix` to each `new SDK(...)` call.
-Replace dots in application names with hyphens, for example `compute.instance`
-with `compute-instance`.
 
 Set
 [`SDKOptions.userAgentPrefix`](https://nebius.github.io/js-sdk/interfaces/sdk.SDKOptions.html#useragentprefix)
@@ -260,9 +258,10 @@ module format to the user-agent. Set `userAgentPrefix` to identify your
 application or framework integration. The SDK does not identify frameworks
 automatically.
 
-Start the prefix with the application name. For application and library names,
-use ASCII kebab-case with lowercase letters, digits, and single hyphens between
-words. You can append a slash and a version to each name. Versions can contain
+Start the prefix with the application name. Use lowercase ASCII letters and
+digits in application and library names. Separate name segments with a single
+dot or hyphen, as in `compute.instance`. You can append a slash and a version
+to each name. Versions can contain
 lowercase letters, digits, dots, and hyphens.
 
 A name, with or without a version, can be followed by a comment in parentheses,
