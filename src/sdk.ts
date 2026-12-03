@@ -205,10 +205,15 @@ export interface SDKOptions {
   /** Limits federation authorization in milliseconds. */
   federationInvitationTimeoutMs?: number;
   /**
-   * Adds the application name and version before the SDK user-agent.
-   * The value must contain a character other than whitespace.
+   * Adds the application and optional library identifiers before the SDK user-agent.
+   * Use ASCII kebab-case names. A version can follow a name after a slash and
+   * can contain lowercase letters, digits, dots, and hyphens.
+   * An identifier can be followed by a comment in parentheses. Use the same
+   * name and version format for comment entries. Separate entries with
+   * semicolons and an optional single space.
    *
-   * Use a stable value such as `example-application/1.0`.
+   * Separate identifiers and comments with single spaces.
+   * For example, use `example-application/1.0 (prod; region/eu-west1) example-library`.
    */
   userAgentPrefix: string;
   /** Configures gRPC keepalive, or disables it when set to `false`. */
@@ -241,6 +246,11 @@ export interface SDKOptions {
 }
 
 const DEFAULT_CLOSE_TIMEOUT = 20000;
+const USER_AGENT_NAME = '[a-z0-9]+(?:-[a-z0-9]+)*';
+const USER_AGENT_TOKEN = `${USER_AGENT_NAME}(?:/[a-z0-9.-]+)?`;
+const USER_AGENT_COMMENT = String.raw`\(${USER_AGENT_TOKEN}(?:; ?${USER_AGENT_TOKEN})*\)`;
+const USER_AGENT_PRODUCT = `${USER_AGENT_TOKEN}(?: ${USER_AGENT_COMMENT})?`;
+const USER_AGENT_PREFIX_PATTERN = new RegExp(`^${USER_AGENT_PRODUCT}(?: ${USER_AGENT_PRODUCT})*$`);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -307,13 +317,18 @@ export class SDK implements SDKInterface {
    * settings. It does not send an API request. Some credential types defer
    * network access until the first authenticated request.
    *
-   * @throws {TypeError} The user-agent prefix is missing or blank.
+   * @throws {TypeError} The user-agent prefix is missing, blank, or malformed.
    * @throws {Error} The configuration reader rejects invalid configuration.
    */
   constructor(options: SDKOptions) {
     const userAgentPrefix = options?.userAgentPrefix;
     if (typeof userAgentPrefix !== 'string' || userAgentPrefix.trim() === '') {
       throw new TypeError('SDKOptions.userAgentPrefix must be a non-empty string');
+    }
+    if (!USER_AGENT_PREFIX_PATTERN.test(userAgentPrefix)) {
+      throw new TypeError(
+        'SDKOptions.userAgentPrefix has an invalid User-Agent format. Use kebab-case names with optional versions and comments',
+      );
     }
 
     this._requestOptions = {
