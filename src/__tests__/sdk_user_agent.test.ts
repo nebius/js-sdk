@@ -14,7 +14,9 @@ describe('SDK user-agent prefix', () => {
 
   test.each([
     'Example-Application',
-    'example.application',
+    '.example-application',
+    'example..application',
+    'example.application.',
     'example--application',
     'éxample-application',
     'example-application/',
@@ -46,6 +48,7 @@ describe('SDK user-agent prefix', () => {
     'lib-with/v1.0-abc42',
     'lib (with; comments)',
     'sub-user (with-comment) lib',
+    'cloud-shell.backend/1.0 (prod.eu; region/eu-west1) wrapper.module/2.0',
     'example-application/1.0 (prod; region/eu-west1) example-library/2.0',
     'example-application (prod;region/eu-west1) example-library (test) other-library/2.0-rc1',
   ])('sends the prefix %j before the SDK user-agent', async (userAgentPrefix) => {

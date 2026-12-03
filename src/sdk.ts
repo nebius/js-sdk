@@ -206,8 +206,9 @@ export interface SDKOptions {
   federationInvitationTimeoutMs?: number;
   /**
    * Adds the application and optional library identifiers before the SDK user-agent.
-   * Use ASCII kebab-case names. A version can follow a name after a slash and
-   * can contain lowercase letters, digits, dots, and hyphens.
+   * Use lowercase ASCII letters and digits in names.
+   * Separate name segments with a single dot or hyphen.
+   * A version can follow a slash and contain lowercase letters, digits, dots, and hyphens.
    * An identifier can be followed by a comment in parentheses. Use the same
    * name and version format for comment entries. Separate entries with
    * semicolons and an optional single space.
@@ -246,7 +247,7 @@ export interface SDKOptions {
 }
 
 const DEFAULT_CLOSE_TIMEOUT = 20000;
-const USER_AGENT_NAME = '[a-z0-9]+(?:-[a-z0-9]+)*';
+const USER_AGENT_NAME = '[a-z0-9]+(?:[.-][a-z0-9]+)*';
 const USER_AGENT_TOKEN = `${USER_AGENT_NAME}(?:/[a-z0-9.-]+)?`;
 const USER_AGENT_COMMENT = String.raw`\(${USER_AGENT_TOKEN}(?:; ?${USER_AGENT_TOKEN})*\)`;
 const USER_AGENT_PRODUCT = `${USER_AGENT_TOKEN}(?: ${USER_AGENT_COMMENT})?`;
@@ -327,7 +328,7 @@ export class SDK implements SDKInterface {
     }
     if (!USER_AGENT_PREFIX_PATTERN.test(userAgentPrefix)) {
       throw new TypeError(
-        'SDKOptions.userAgentPrefix has an invalid User-Agent format. Use kebab-case names with optional versions and comments',
+        'SDKOptions.userAgentPrefix has an invalid User-Agent format. Use lowercase names with optional dots, hyphens, versions, and comments',
       );
     }
 
