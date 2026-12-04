@@ -55,13 +55,11 @@ The package provides both formats:
 
 ## Initialize the SDK
 
-The SDK requires a non-empty user-agent prefix. If you upgrade from a release
-that allowed an omitted prefix, add `userAgentPrefix` to each `new SDK(...)` call.
-
 Set
 [`SDKOptions.userAgentPrefix`](https://nebius.github.io/js-sdk/interfaces/sdk.SDKOptions.html#useragentprefix)
-in each SDK constructor. Use a value that identifies your application and
-optionally its version. The examples use `example-application/1.0`.
+to identify your application and optionally its version. The examples use
+`example-application/1.0`. If the prefix is missing, blank, or malformed, the SDK
+logs a warning and uses its default user-agent.
 
 The following example creates an SDK without credentials:
 
