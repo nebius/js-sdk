@@ -215,8 +215,10 @@ export interface SDKOptions {
    *
    * Separate identifiers and comments with single spaces.
    * For example, use `example-application/1.0 (prod; region/eu-west1) example-library`.
+   * If the prefix is missing, blank, or malformed, the SDK logs a warning and
+   * uses its default user-agent.
    */
-  userAgentPrefix: string;
+  userAgentPrefix?: string;
   /** Configures gRPC keepalive, or disables it when set to `false`. */
   keepalive?: KeepaliveOptions | false;
   /** Receives configuration and authorization metrics. Callback errors are ignored. */
@@ -318,20 +320,9 @@ export class SDK implements SDKInterface {
    * settings. It does not send an API request. Some credential types defer
    * network access until the first authenticated request.
    *
-   * @throws {TypeError} The user-agent prefix is missing, blank, or malformed.
    * @throws {Error} The configuration reader rejects invalid configuration.
    */
-  constructor(options: SDKOptions) {
-    const userAgentPrefix = options?.userAgentPrefix;
-    if (typeof userAgentPrefix !== 'string' || userAgentPrefix.trim() === '') {
-      throw new TypeError('SDKOptions.userAgentPrefix must be a non-empty string');
-    }
-    if (!USER_AGENT_PREFIX_PATTERN.test(userAgentPrefix)) {
-      throw new TypeError(
-        'SDKOptions.userAgentPrefix has an invalid User-Agent format. Use lowercase names with optional dots, hyphens, versions, and comments',
-      );
-    }
-
+  constructor(options?: SDKOptions) {
     this._requestOptions = {
       ...options?.requestOptions,
       authorizationOptions: options?.requestOptions?.authorizationOptions
@@ -466,7 +457,19 @@ export class SDK implements SDKInterface {
 
     const nodeMajor = process.versions.node.split('.')[0];
     const moduleFormat = typeof require === 'function' ? 'cjs' : 'esm';
-    this._userAgent = `${userAgentPrefix} nebius-js-sdk/${VERSION} (node/${nodeMajor}; ${process.platform}/${process.arch}; ${moduleFormat})`;
+    this._userAgent = `nebius-js-sdk/${VERSION} (node/${nodeMajor}; ${process.platform}/${process.arch}; ${moduleFormat})`;
+    const userAgentPrefix = options?.userAgentPrefix;
+    if (typeof userAgentPrefix !== 'string' || userAgentPrefix.trim() === '') {
+      this._logger.warn(
+        'Set SDKOptions.userAgentPrefix to a non-empty string to identify your application.',
+      );
+    } else if (!USER_AGENT_PREFIX_PATTERN.test(userAgentPrefix)) {
+      this._logger.warn(
+        'SDKOptions.userAgentPrefix has an invalid User-Agent format and will be ignored. Use lowercase names with optional dots, hyphens, versions, and comments.',
+      );
+    } else {
+      this._userAgent = `${userAgentPrefix} ${this._userAgent}`;
+    }
     this._logger.debug('Using user agent', { userAgent: this._userAgent });
 
     // Initialize authorization provider based on provided credentials or config
