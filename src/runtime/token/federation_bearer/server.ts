@@ -10,8 +10,8 @@ import { PKCE } from './pkce.js';
  * Receives one OAuth authorization code on a loopback HTTP server.
  *
  * The server binds to `127.0.0.1` on an available port. It accepts the code
- * only when the returned state matches the generated state. This class is a
- * low-level part of interactive federation login.
+ * only when the returned state matches the generated state. It then redirects
+ * the browser to the Nebius sign-in confirmation page.
  */
 export class CallbackHandler {
   private _code: string | null = null;
@@ -75,9 +75,10 @@ export class CallbackHandler {
               code: code ? code.slice(0, 3) + '...' : null,
               receivedState,
             });
-            res.statusCode = 200;
-            res.setHeader('Content-Type', 'text/plain');
-            res.end('Login successful. You may close this tab.');
+            res.statusCode = 302;
+            res.setHeader('Location', 'https://auth.nebius.com/ui/success');
+            res.setHeader('Referrer-Policy', 'no-referrer');
+            res.end();
             return;
           }
           this.logger?.trace('server_callback: login failed', {

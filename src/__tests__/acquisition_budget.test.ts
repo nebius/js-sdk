@@ -198,7 +198,7 @@ test('cached impersonation accepts a manual federation callback after six second
         redirect.searchParams.set('code', 'manual-code');
         redirect.searchParams.set('state', url.searchParams.get('state')!);
         timer = setTimeout(() => {
-          callback = fetch(redirect);
+          callback = fetch(redirect, { redirect: 'manual' });
         }, 6_000);
       },
     },
@@ -206,7 +206,7 @@ test('cached impersonation accepts a manual federation callback after six second
   const bearer = new CachedImpersonatedBearer('serviceaccount', actor, sdk);
   try {
     expect((await bearer.receiver().fetch(15_000)).token).toBe('impersonated');
-    expect((await callback)?.status).toBe(200);
+    expect((await callback)?.status).toBe(302);
     expect(exchange).toHaveBeenCalledTimes(1);
   } finally {
     if (timer) clearTimeout(timer);
