@@ -152,11 +152,14 @@ test.each(['timeout', 'writer'] as const)(
         const url = new URL(auth.searchParams.get('redirect_uri')!);
         url.searchParams.set('code', 'manual-code');
         url.searchParams.set('state', auth.searchParams.get('state')!);
-        callback = fetch(url);
+        callback = fetch(url, { redirect: 'manual' });
       },
     });
     expect(result.code).toBe('manual-code');
-    expect((await callback)?.status).toBe(200);
+    const response = await callback;
+    expect(response?.status).toBe(302);
+    expect(response?.headers.get('location')).toBe('https://auth.nebius.com/ui/success');
+    expect(response?.headers.get('referrer-policy')).toBe('no-referrer');
     expect(spawn).not.toHaveBeenCalled();
   },
 );
@@ -221,12 +224,12 @@ test('successful browser launch keeps waiting for the authorization callback', a
       url.searchParams.set('code', 'browser-code');
       url.searchParams.set('state', auth.searchParams.get('state')!);
       callback = new Promise<Response>((resolve, reject) => {
-        setTimeout(() => void fetch(url).then(resolve, reject), 20);
+        setTimeout(() => void fetch(url, { redirect: 'manual' }).then(resolve, reject), 20);
       });
     },
   });
   expect(result.code).toBe('browser-code');
-  expect((await callback)?.status).toBe(200);
+  expect((await callback)?.status).toBe(302);
 });
 
 test.each(['start', 'serve'] as const)(
@@ -390,7 +393,7 @@ test('timed-out federation POST closes its socket and permits subsequent renewal
         const callback = new URL(auth.searchParams.get('redirect_uri')!);
         callback.searchParams.set('code', 'code');
         callback.searchParams.set('state', auth.searchParams.get('state')!);
-        void fetch(callback)
+        void fetch(callback, { redirect: 'manual' })
           .then((res) => res.body?.cancel())
           .catch(() => {});
       },

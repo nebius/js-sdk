@@ -188,6 +188,9 @@ Interactive federation login requires a valid HTTP or HTTPS endpoint. The SDK
 uses HTTPS when the endpoint has no scheme. Use valid percent escapes in the
 path and fragment.
 
+A successful federation callback returns HTTP 302 and redirects the browser to
+`https://auth.nebius.com/ui/success`.
+
 Cached impersonation uses the actor's positive acquisition budget plus five
 seconds for token exchange. Interactive federation login no longer has the
 fixed five-second impersonation limit. Set `refreshRequestTimeoutMs` on

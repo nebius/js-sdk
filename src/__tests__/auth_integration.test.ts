@@ -709,7 +709,7 @@ default: p1
             method: 'GET',
           },
           (res: any) => {
-            if (res.statusCode !== 200) {
+            if (res.statusCode !== 302) {
               reject(new Error(`Failed to exchange code: ${res.statusCode}`));
               return;
             }
