@@ -237,6 +237,33 @@ test('successful browser launch keeps waiting for the authorization callback', a
   expect((await callback)?.status).toBe(200);
 });
 
+test('an unavailable IPv4 loopback uses an IPv6 callback with local confirmation', async () => {
+  const listen = jest.spyOn(Server.prototype, 'listen').mockImplementationOnce(function (
+    this: Server,
+  ) {
+    const error = Object.assign(new Error('IPv4 unavailable'), { code: 'EADDRNOTAVAIL' });
+    setImmediate(() => this.emit('error', error));
+    return this;
+  });
+  const handler = new CallbackHandler();
+  try {
+    await handler.listenAndServe();
+    const url = new URL(handler.addr);
+    expect(url.hostname).toBe('[::1]');
+    url.searchParams.set('code', 'manual-code');
+    url.searchParams.set('state', handler.state);
+    const response = await fetch(url, { redirect: 'manual' });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('<iframe srcdoc="Sign-in successful.');
+    expect(html).toContain('window.close()');
+    expect(handler.code).toBe('manual-code');
+  } finally {
+    listen.mockRestore();
+    await handler.shutdown();
+  }
+});
+
 test.each(['start', 'serve'] as const)(
   'callback server %s errors reject login and shut down',
   async (phase) => {

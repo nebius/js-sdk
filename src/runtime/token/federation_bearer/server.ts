@@ -9,7 +9,7 @@ import { PKCE } from './pkce.js';
 /**
  * Receives one OAuth authorization code on a loopback HTTP server.
  *
- * The server binds to `127.0.0.1` on an available port. It accepts the code
+ * The server tries `127.0.0.1`, then `::1` if IPv4 is unavailable. It accepts the code
  * only when the returned state matches the generated state. It then shows the
  * Nebius confirmation page in an iframe and tries to close the tab after 10 seconds.
  */
@@ -78,18 +78,23 @@ export class CallbackHandler {
             res.statusCode = 200;
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
             res.setHeader('Referrer-Policy', 'no-referrer');
+            // CSP cannot allow an IPv6 literal as a frame ancestor.
+            const frame =
+              req.socket.localFamily === 'IPv6'
+                ? 'srcdoc="Sign-in successful. You can close this tab."'
+                : 'src="https://auth.nebius.com/ui/success"';
             res.end(`<!doctype html>
 <html>
 <head>
 <title>Nebius sign-in</title>
-<style>iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }</style>
+<style>iframe { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; }</style>
 </head>
 <body>
 <script>
 setTimeout(() => window.close(), 10000);
 history.replaceState(null, "", location.pathname);
 </script>
-<iframe src="https://auth.nebius.com/ui/success" title="Nebius sign-in confirmation"></iframe>
+<iframe ${frame} title="Nebius sign-in confirmation"></iframe>
 </body>
 </html>`);
             return;
@@ -116,15 +121,27 @@ history.replaceState(null, "", location.pathname);
       }
     });
     this.logger?.trace('listenAndServe: starting server');
+    const server = this._server;
+    let host = '127.0.0.1';
     await new Promise<void>((resolve, reject) => {
-      this._server!.on('error', (err: Error) => {
+      server.once('listening', resolve);
+      server.on('error', (err: NodeJS.ErrnoException) => {
+        if (
+          !server.listening &&
+          host === '127.0.0.1' &&
+          (err.code === 'EADDRNOTAVAIL' || err.code === 'EAFNOSUPPORT')
+        ) {
+          host = '::1';
+          server.listen(0, host);
+          return;
+        }
         this._codePromiseReject?.(err);
         reject(err);
       });
-      this._server!.listen(0, '127.0.0.1', () => resolve());
+      server.listen(0, host);
     });
-    const addr = this._server.address() as AddressInfo;
-    this._addr = `http://127.0.0.1:${addr.port}`;
+    const addr = server.address() as AddressInfo;
+    this._addr = `http://${host === '::1' ? '[::1]' : host}:${addr.port}`;
     this.logger?.trace('listenAndServe: server started', { addr });
   }
 

@@ -191,6 +191,8 @@ path and fragment.
 A successful federation callback returns HTTP 200. The page shows
 `https://auth.nebius.com/ui/success` in a full-screen iframe. It tries to close
 the tab after 10 seconds. If the browser keeps the tab open, close it manually.
+If IPv4 is unavailable, the SDK listens on `[::1]` and shows a local confirmation
+in the iframe. The same timer applies.
 
 Cached impersonation uses the actor's positive acquisition budget plus five
 seconds for token exchange. Interactive federation login no longer has the
