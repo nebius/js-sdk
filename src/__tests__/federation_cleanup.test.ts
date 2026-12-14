@@ -157,8 +157,13 @@ test.each(['timeout', 'writer'] as const)(
     });
     expect(result.code).toBe('manual-code');
     const response = await callback;
-    expect(response?.status).toBe(302);
-    expect(response?.headers.get('location')).toBe('https://auth.nebius.com/ui/success');
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get('location')).toBeNull();
+    expect(response?.headers.get('content-type')).toContain('text/html');
+    const html = await response?.text();
+    expect(html?.match(/<iframe/g)).toHaveLength(1);
+    expect(html).toContain('src="https://auth.nebius.com/ui/success"');
+    expect(html).toContain('window.close()');
     expect(response?.headers.get('referrer-policy')).toBe('no-referrer');
     expect(spawn).not.toHaveBeenCalled();
   },
@@ -229,7 +234,7 @@ test('successful browser launch keeps waiting for the authorization callback', a
     },
   });
   expect(result.code).toBe('browser-code');
-  expect((await callback)?.status).toBe(302);
+  expect((await callback)?.status).toBe(200);
 });
 
 test.each(['start', 'serve'] as const)(

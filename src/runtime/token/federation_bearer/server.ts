@@ -10,8 +10,8 @@ import { PKCE } from './pkce.js';
  * Receives one OAuth authorization code on a loopback HTTP server.
  *
  * The server binds to `127.0.0.1` on an available port. It accepts the code
- * only when the returned state matches the generated state. It then redirects
- * the browser to the Nebius sign-in confirmation page.
+ * only when the returned state matches the generated state. It then shows the
+ * Nebius confirmation page in an iframe and tries to close the tab after 10 seconds.
  */
 export class CallbackHandler {
   private _code: string | null = null;
@@ -75,10 +75,23 @@ export class CallbackHandler {
               code: code ? code.slice(0, 3) + '...' : null,
               receivedState,
             });
-            res.statusCode = 302;
-            res.setHeader('Location', 'https://auth.nebius.com/ui/success');
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
             res.setHeader('Referrer-Policy', 'no-referrer');
-            res.end();
+            res.end(`<!doctype html>
+<html>
+<head>
+<title>Nebius sign-in</title>
+<style>iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }</style>
+</head>
+<body>
+<script>
+setTimeout(() => window.close(), 10000);
+history.replaceState(null, "", location.pathname);
+</script>
+<iframe src="https://auth.nebius.com/ui/success" title="Nebius sign-in confirmation"></iframe>
+</body>
+</html>`);
             return;
           }
           this.logger?.trace('server_callback: login failed', {
