@@ -78,23 +78,31 @@ export class CallbackHandler {
             res.statusCode = 200;
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
             res.setHeader('Referrer-Policy', 'no-referrer');
-            // CSP cannot allow an IPv6 literal as a frame ancestor.
-            const frame =
-              req.socket.localFamily === 'IPv6'
-                ? 'srcdoc="Sign-in successful. You can close this tab."'
-                : 'src="https://auth.nebius.com/ui/success"';
             res.end(`<!doctype html>
 <html>
 <head>
 <title>Nebius sign-in</title>
-<style>iframe { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; }</style>
+<style>iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: white; }</style>
 </head>
 <body>
+<p id="success">Sign-in successful. You can close this tab.</p>
+<iframe hidden title="Nebius sign-in confirmation"></iframe>
 <script>
 setTimeout(() => window.close(), 10000);
 history.replaceState(null, "", location.pathname);
+// The hosted page allows only the IPv4 loopback origin.
+if (location.hostname === "127.0.0.1") {
+  const frame = document.querySelector("iframe");
+  window.addEventListener("message", (event) => {
+    if (event.source === frame.contentWindow && event.origin === "https://auth.nebius.com" &&
+        event.data === "nebius:sign-in-ready") {
+      frame.hidden = false;
+      document.getElementById("success").hidden = true;
+    }
+  });
+  frame.src = "https://auth.nebius.com/ui/success";
+}
 </script>
-<iframe ${frame} title="Nebius sign-in confirmation"></iframe>
 </body>
 </html>`);
             return;

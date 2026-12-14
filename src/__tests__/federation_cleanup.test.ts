@@ -162,7 +162,8 @@ test.each(['timeout', 'writer'] as const)(
     expect(response?.headers.get('content-type')).toContain('text/html');
     const html = await response?.text();
     expect(html?.match(/<iframe/g)).toHaveLength(1);
-    expect(html).toContain('src="https://auth.nebius.com/ui/success"');
+    expect(html).toContain('https://auth.nebius.com/ui/success');
+    expect(html).toContain('Sign-in successful.');
     expect(html).toContain('window.close()');
     expect(response?.headers.get('referrer-policy')).toBe('no-referrer');
     expect(spawn).not.toHaveBeenCalled();
@@ -255,7 +256,7 @@ test('an unavailable IPv4 loopback uses an IPv6 callback with local confirmation
     const response = await fetch(url, { redirect: 'manual' });
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain('<iframe srcdoc="Sign-in successful.');
+    expect(html).toContain('Sign-in successful.');
     expect(html).toContain('window.close()');
     expect(handler.code).toBe('manual-code');
   } finally {
