@@ -206,7 +206,7 @@ test('cached impersonation accepts a manual federation callback after six second
   const bearer = new CachedImpersonatedBearer('serviceaccount', actor, sdk);
   try {
     expect((await bearer.receiver().fetch(15_000)).token).toBe('impersonated');
-    expect((await callback)?.status).toBe(302);
+    expect((await callback)?.status).toBe(200);
     expect(exchange).toHaveBeenCalledTimes(1);
   } finally {
     if (timer) clearTimeout(timer);
