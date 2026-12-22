@@ -414,10 +414,12 @@ describe('credentials, operation, and protobuf parity', () => {
     expect(token.token).toBe('token');
     expect(fetcher).toHaveBeenCalledTimes(3);
     expect(fetcher.mock.calls[0][1].headers).toEqual({ Metadata: 'true' });
-    const denied = jest.fn().mockResolvedValue(new Response('', { status: 403 }));
+    const denied = jest
+      .fn()
+      .mockResolvedValue(new Response('private response body', { status: 403 }));
     await expect(
       new IMDSBearer('http://metadata.example/token', { fetch: denied }).fetchToken(),
-    ).rejects.toThrow('HTTP 403');
+    ).rejects.toThrow(/^IMDS token request failed: HTTP 403\.$/);
     expect(denied).toHaveBeenCalledTimes(1);
   });
   test('SDK exposes tokens and rejects use after shutdown', async () => {
@@ -1214,7 +1216,7 @@ test('IMDS token recovery preserves a failed refresh and the rejected authorizat
     throw recovery;
   });
   fetcher.mockResolvedValueOnce(
-    new Response(JSON.stringify({ access_token: 'old' }), { status: 200 }),
+    Response.json({ access_token: 'old', expires_at: '2099-01-01T00:00:00Z' }),
   );
   const receiver = new IMDSBearer('http://metadata.example/token', {
     fetch: fetcher,

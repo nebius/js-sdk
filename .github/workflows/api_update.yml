@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Checkout repository with submodules
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           # Start from the branch tip after waiting for earlier updates.
           ref: ${{ github.ref }}
@@ -29,7 +29,7 @@ jobs:
           submodules: recursive
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24.x'
           cache: 'npm'
@@ -68,7 +68,6 @@ jobs:
 
       - name: Run basic tests
         env:
-          BUF_TOKEN: ${{ secrets.BUF_TOKEN }}
           NEBIUS_LOG: DEBUG
           NEBIUS_LOG_OUTPUT: stderr
           FORCE_COLOR: 1
@@ -111,7 +110,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Post text to a Slack channel
-        uses: slackapi/slack-github-action@v2.1.1
+        uses: slackapi/slack-github-action@v4.1.0
         with:
           method: chat.postMessage
           token: ${{ secrets.SLACK_OAUTH_TOKEN }}

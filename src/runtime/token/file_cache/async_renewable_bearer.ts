@@ -13,6 +13,7 @@ import {
   metricStart,
 } from '../../metrics.js';
 import { Bearer, Receiver, Token } from '../../token.js';
+import { scheduleUnrefTimeout } from '../../util/cancelable.js';
 import { custom, customJson, inspectJson, Logger } from '../../util/logging.js';
 import { RenewalError } from '../renewable.js';
 import { ThrottledTokenCache } from './throttled_token_cache.js';
@@ -98,7 +99,7 @@ export class AsyncRenewableBearer extends Bearer {
   /** Contains the fully qualified runtime type name. */
   public readonly $type = 'nebius.sdk.AsyncRenewableBearer';
   private readonly fileCache: ThrottledTokenCache;
-  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private cancelRefresh: (() => void) | null = null;
   private stopped = false;
 
   private inFlightRenewal: Promise<Token> | null = null;
@@ -108,12 +109,6 @@ export class AsyncRenewableBearer extends Bearer {
   private fresh = false; // true iff last renewal succeeded and nothing invalidated it
   private renewalRequested = false;
   private renewAttempt = 0;
-
-  // "sync" override for next renewal only
-  private nextSyncOptions: {
-    timeoutMs: number | null;
-    options: AuthorizationOptions | null;
-  } | null = null;
 
   // tuning
   private readonly lifetimeSafeFraction: number;
@@ -286,13 +281,11 @@ export class AsyncRenewableBearer extends Bearer {
       this.logger?.trace('scheduleNext skipped (stopped)');
       return;
     }
-    if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    this.cancelRefresh?.();
 
     const delay = Math.max(0, ms);
     this.logger?.trace('scheduleNext', { delayMs: delay });
-    this.refreshTimer = setTimeout(() => void this.run(), delay);
-    // Don't keep Node process alive because of this timer
-    this.refreshTimer.unref?.();
+    this.cancelRefresh = scheduleUnrefTimeout(() => this.run(), delay);
   }
 
   /** Computes the next renewal time from the token expiration time. */
@@ -378,30 +371,31 @@ export class AsyncRenewableBearer extends Bearer {
     return res;
   }
 
-  private async startRenewal(background: boolean): Promise<Token> {
+  private async startRenewal(
+    background: boolean,
+    syncOptions?: AuthorizationOptions,
+  ): Promise<Token> {
+    // Async callers require a fresh result and a retry on failure, even when joining.
+    if (!background && !syncOptions) {
+      this.fresh = false;
+      this.renewalRequested = true;
+    }
     if (this.inFlightRenewal) {
+      // A refresh timer that fires during a foreground attempt still needs a retry on failure.
+      if (background) this.renewalRequested = true;
       this.logger?.debug('startRenewal: reuse inFlight promise');
       return this.inFlightRenewal;
     }
     this.logger?.trace('startRenewal: begin new renewal');
     const start = metricStart();
 
-    const useSyncOpts = this.nextSyncOptions;
-    this.nextSyncOptions = null;
-
-    const timeoutMs = useSyncOpts?.timeoutMs ?? this.refreshRequestTimeoutMs;
-    const options = useSyncOpts?.options ?? undefined;
-
-    this.logger?.debug('startRenewal: begin', {
-      timeoutMs,
-      hasSyncOverride: Boolean(useSyncOpts),
-      options,
-    });
+    const timeoutMs = syncOptions?.renewRequestTimeoutMs ?? this.acquisitionBudgetMs;
+    this.logger?.debug('startRenewal: begin', { timeoutMs, syncOptions });
 
     const doRenew = async (): Promise<Token> => {
       const recv = this.source.receiver();
       this.logger?.trace('startRenewal: fetching from source receiver', { recv });
-      const tok = await recv.fetch(timeoutMs, options);
+      const tok = await recv.fetch(timeoutMs, syncOptions);
       this.logger?.trace('startRenewal: fetched token', { token: tok });
       this.cacheToken = tok;
       try {
@@ -413,7 +407,11 @@ export class AsyncRenewableBearer extends Bearer {
       }
       this.fresh = true;
       this.renewalRequested = false;
+      this.renewAttempt = 0;
+      this.scheduleNext(this.computeNextTimeoutMs(tok));
       this.logger?.debug('startRenewal: success', { token: tok });
+      // A released waiter can immediately request a new renewal.
+      this.inFlightRenewal = null;
       this.drainWaitersWithToken(tok);
       if (background) {
         this.metrics.tokenRefresh(METRIC_RESULT_SUCCESS, metricDurationMs(start), true);
@@ -421,20 +419,17 @@ export class AsyncRenewableBearer extends Bearer {
       return tok;
     };
 
-    const p = doRenew()
-      .catch((err) => {
-        this.fresh = false;
-        this.logger?.debug('startRenewal: error', { err });
-        if (background) {
-          this.metrics.tokenRefresh(METRIC_RESULT_ERROR, metricDurationMs(start), true);
-        }
-        this.drainWaitersWithError(err);
-        throw err;
-      })
-      .finally(() => {
-        this.inFlightRenewal = null;
-        this.logger?.debug('startRenewal: finished');
-      });
+    const p = doRenew().catch((err) => {
+      this.fresh = false;
+      this.logger?.debug('startRenewal: error', { err });
+      if (background) {
+        this.metrics.tokenRefresh(METRIC_RESULT_ERROR, metricDurationMs(start), true);
+      }
+      if (background || this.renewalRequested) this.scheduleRetry(err);
+      this.inFlightRenewal = null;
+      this.drainWaitersWithError(err);
+      throw err;
+    });
 
     this.inFlightRenewal = p;
     return p;
@@ -443,6 +438,7 @@ export class AsyncRenewableBearer extends Bearer {
   /**
    * Returns a valid token from memory, disk, or the renewal source.
    *
+   * Only the caller that starts a renewal can set its request timeout.
    * Synchronous renewal options wait and report failure. Otherwise a valid
    * cached token can be returned while one shared renewal continues.
    */
@@ -484,7 +480,7 @@ export class AsyncRenewableBearer extends Bearer {
       const margin = this.safetyMargin;
       if (margin == null || !tok.expiration || tok.expiration.getTime() - margin > now) {
         // Schedule proactive renewal and return current token
-        if (!this.refreshTimer) this.scheduleNext(this.computeNextTimeoutMs(tok));
+        if (!this.cancelRefresh) this.scheduleNext(this.computeNextTimeoutMs(tok));
         this.metrics.cacheHit();
         this.logger?.debug('fetch: return cached token (within safety margin)', { token: tok });
         return tok;
@@ -509,28 +505,11 @@ export class AsyncRenewableBearer extends Bearer {
 
     if (mustRenew) {
       this.logger?.trace('fetch: mustRenew');
-      if (renewSynchronous) {
-        this.nextSyncOptions = {
-          timeoutMs:
-            typeof options?.renewRequestTimeoutMs === 'number'
-              ? options.renewRequestTimeoutMs!
-              : null,
-          options: options ?? null,
-        };
-        this.logger?.trace('fetch: mustRenew (sync)', { nextSyncOptions: this.nextSyncOptions });
-      } else {
-        this.requestRenewal();
-        this.logger?.trace('fetch: mustRenew (async) -> requested');
-      }
-
-      const renewalP = this.startRenewal(false);
+      // A caller joining an existing renewal must not change the next request.
+      const renewalP = this.startRenewal(false, renewSynchronous ? options : undefined);
 
       // Synchronous callers or error-reporting callers await the result (with optional timeout)
       if (renewSynchronous || reportError) {
-        this.logger?.trace('fetch: mustRenew (sync)', {
-          nextSyncOptions: this.nextSyncOptions,
-          timeoutMs,
-        });
         let renewalTimeout: ReturnType<typeof setTimeout> | undefined;
         const resultP = !timeoutMs
           ? renewalP
@@ -546,9 +525,6 @@ export class AsyncRenewableBearer extends Bearer {
         try {
           const newTok = await resultP;
           this.metrics.cacheMiss(METRIC_RESULT_SUCCESS);
-          this.logger?.trace('fetch: sync path -> renewed, scheduling next', { token: newTok });
-          // After a direct synchronous renewal we must schedule the next proactive renewal ourselves
-          this.scheduleNext(this.computeNextTimeoutMs(newTok));
           this.logger?.debug('fetch: sync path -> renewed', { token: newTok });
           return newTok;
         } catch (err) {
@@ -653,57 +629,40 @@ export class AsyncRenewableBearer extends Bearer {
     this.scheduleNext(0);
   }
 
-  /** Runs one renewal at a time, applies jittered backoff, and schedules the next renewal. */
-  private async run(): Promise<void> {
-    if (this.stopped) {
-      this.logger?.debug('run: stopped');
+  private run(): void {
+    if (this.stopped) return;
+    // A file cache can already hold a token with enough lifetime left.
+    if (!this.needRenew()) {
+      this.scheduleNext(this.computeNextTimeoutMs(this.cacheToken ?? this.fileCache.getCached()));
       return;
     }
+    // The shared attempt schedules its own retry, even if a caller stops waiting.
+    void this.startRenewal(true).catch(() => undefined);
+  }
 
-    // If no renewal is required, just reschedule based on current token
-    const current = this.cacheToken ?? this.fileCache.getCached() ?? null;
-    if (!this.renewalRequested && !this.needRenew()) {
-      const delay = this.computeNextTimeoutMs(current);
-      this.logger?.debug('run: not needed, reschedule', { delay });
-      this.scheduleNext(delay);
-      return;
+  private scheduleRetry(err: unknown): void {
+    let nextDelayMs: number;
+    this.renewAttempt += 1;
+    const attempt = this.renewAttempt;
+
+    if (attempt <= 1 || Math.abs(this.retryTimeoutExponent - 1) < 1e-9) {
+      nextDelayMs = this.initialRetryTimeoutMs;
+    } else {
+      const mul = Math.pow(this.retryTimeoutExponent, attempt - 1);
+      nextDelayMs = Math.min(this.initialRetryTimeoutMs * mul, this.maxRetryTimeoutMs);
     }
-    this.logger?.trace('run: starting renewal', { renewalRequested: this.renewalRequested });
-
-    let nextDelayMs = 0;
-
-    try {
-      const tok = await this.startRenewal(true);
-      // Schedule next proactive renewal
-      nextDelayMs = this.computeNextTimeoutMs(tok);
-      this.renewAttempt = 0;
-      this.logger?.debug('run: renewed', { nextDelayMs, token: tok });
-    } catch (err) {
-      // Backoff on failure
-      this.renewAttempt += 1;
-      const attempt = this.renewAttempt;
-
-      if (attempt <= 1 || Math.abs(this.retryTimeoutExponent - 1) < 1e-9) {
-        nextDelayMs = this.initialRetryTimeoutMs;
-      } else {
-        const mul = Math.pow(this.retryTimeoutExponent, attempt - 1);
-        nextDelayMs = Math.min(this.initialRetryTimeoutMs * mul, this.maxRetryTimeoutMs);
-      }
-      nextDelayMs = Math.max(nextDelayMs, this.initialRetryTimeoutMs);
-      nextDelayMs = this.withJitter(nextDelayMs);
-      this.logger?.debug('run: renewal failed, backoff', { attempt, nextDelayMs, err });
-    }
-
+    nextDelayMs = Math.max(nextDelayMs, this.initialRetryTimeoutMs);
+    nextDelayMs = this.withJitter(nextDelayMs);
+    this.logger?.debug('run: renewal failed, backoff', { attempt, nextDelayMs, err });
     this.scheduleNext(nextDelayMs);
-    this.logger?.trace('run: done');
   }
 
   /** Stops background renewal, rejects pending waiters, and closes the source. */
   async close(graceMs?: number | undefined): Promise<void> {
     this.stopped = true;
-    if (this.refreshTimer) {
-      clearTimeout(this.refreshTimer);
-      this.refreshTimer = null;
+    if (this.cancelRefresh) {
+      this.cancelRefresh();
+      this.cancelRefresh = null;
     }
     this.drainWaitersWithError(new RenewalError('Bearer closed'));
     this.logger?.debug('close', { graceMs });

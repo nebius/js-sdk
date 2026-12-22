@@ -1,11 +1,4 @@
-import {
-  credentials,
-  Metadata,
-  Server,
-  ServerCredentials,
-  ServiceError,
-  status,
-} from '@grpc/grpc-js';
+import { credentials, Metadata, ServiceError, status } from '@grpc/grpc-js';
 
 import {
   ServiceError as NebiusServiceError,
@@ -19,24 +12,11 @@ import {
   GetDiskRequest,
 } from '../api/nebius/compute/v1/index.js';
 import { NebiusGrpcError } from '../runtime/error.js';
-import { partialServiceImplementation } from '../test/grpc.js';
-
-function startServerWithPort(
-  addImpl: (server: Server) => void,
-): Promise<{ server: Server; address: string }> {
-  return new Promise((resolve, reject) => {
-    const server = new Server();
-    addImpl(server);
-    server.bindAsync('127.0.0.1:0', ServerCredentials.createInsecure(), (err, port) => {
-      if (err) return reject(err);
-      resolve({ server, address: `127.0.0.1:${port}` });
-    });
-  });
-}
+import { partialServiceImplementation, startServer } from '../test/grpc.js';
 
 describe('DiskService error propagation', () => {
   test('get returns INVALID_ARGUMENT', async () => {
-    const { server, address } = await startServerWithPort((server) => {
+    const { server, address } = await startServer((server) => {
       const impl = partialServiceImplementation<DiskServiceServer>({
         get: (_call, callback) => {
           const err: ServiceError = Object.assign(new Error('bad request'), {
@@ -116,8 +96,6 @@ describe('ServiceError rendering', () => {
 
     const err = new NebiusGrpcError(baseGrpcError(), undefined, [serviceError]);
 
-    expect(err.message).toContain(
-      'NewError in service compute newDetail: {"field":"value"}',
-    );
+    expect(err.message).toContain('NewError in service compute newDetail: {"field":"value"}');
   });
 });

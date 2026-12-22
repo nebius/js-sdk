@@ -31,7 +31,7 @@ module.exports = [
       parserOptions: {
         ecmaVersion: 2020,
         sourceType: 'module',
-        project: ['./tsconfig.json', './tsconfig.test.json'],
+        project: ['./tsconfig.json', './tsconfig.test.json', './test/consumer/tsconfig.json'],
         tsconfigRootDir: __dirname,
         projectService: false,
       },

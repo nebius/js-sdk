@@ -18,12 +18,12 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -51,7 +51,6 @@ jobs:
 
       - name: Run basic tests
         env:
-          BUF_TOKEN: ${{ secrets.BUF_TOKEN }}
           NEBIUS_LOG: DEBUG
           NEBIUS_LOG_OUTPUT: stderr
           FORCE_COLOR: 1
@@ -73,3 +72,41 @@ jobs:
           GRPC_VERBOSITY: DEBUG
           GRPC_TRACE: 'index,channel,connectivity_state,dns_resolver,pick_first,round_robin,subchannel,transport,keepalive'
         run: npm run test:e2e
+
+  # Install floating consumer packages away from E2E and publishing credentials.
+  compatibility:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # Catch accidental local-time parsing of timestamps without an offset.
+      TZ: Asia/Tokyo
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dependencies: earliest
+            node-version: 22.x
+          - dependencies: locked
+            node-version: 24.x
+          - dependencies: latest
+            node-version: 26.x
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - name: Test runtime dependency bounds
+        if: matrix.dependencies != 'locked'
+        run: npm run test:dependencies -- ${{ matrix.dependencies }}
+      # The test job already runs both local suites with the locked dependencies.
+      - name: Test the installed release build
+        if: matrix.dependencies == 'locked'
+        run: |
+          npm ci
+          npm run build
+          npm run test:consumer

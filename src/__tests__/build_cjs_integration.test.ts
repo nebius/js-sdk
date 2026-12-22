@@ -2,22 +2,10 @@ import { mkdtempSync, writeFileSync } from 'fs';
 import os from 'os';
 import { join } from 'path';
 
-import { Metadata, Server, ServerCredentials } from '@grpc/grpc-js';
+import { Metadata } from '@grpc/grpc-js';
 import Long from 'long';
 
-// Helper to start mock server
-function startServer(
-  addImpl: (server: Server) => void,
-): Promise<{ server: Server; address: string }> {
-  return new Promise((resolve, reject) => {
-    const server = new Server();
-    addImpl(server);
-    server.bindAsync('127.0.0.1:0', ServerCredentials.createInsecure(), (err, port) => {
-      if (err) return reject(err);
-      resolve({ server, address: `127.0.0.1:${port}` });
-    });
-  });
-}
+import { startServer } from '../test/grpc.js';
 
 describe('build integration (CJS bundle)', () => {
   test('requires SDK + Config from dist/cjs and lists disks via mock service', async () => {

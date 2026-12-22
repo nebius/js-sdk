@@ -30,7 +30,10 @@ export interface AuthorizationOptions {
   renewSynchronous?: boolean;
   /** Rejects the authentication attempt when renewal fails instead of using a valid cached token. */
   reportError?: boolean;
-  /** Sets the timeout for the underlying renewal request, in milliseconds. */
+  /**
+   * Sets the source timeout in milliseconds when this call starts a synchronous renewal.
+   * Joining a renewal leaves its timeout unchanged. Later renewals use their own budgets.
+   */
   renewRequestTimeoutMs?: number;
   /**
    * Sets the maximum credential-acquisition attempts and server-rejection attempts for this RPC.

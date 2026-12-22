@@ -73,6 +73,39 @@ npx jest src/__tests__/path/to/test.file.ts
 
 E2E tests require valid Nebius credentials and are not suitable for public CI by default, but they are available in the GitHub CI.
 
+### Runtime dependency compatibility
+
+Use one of these commands from the repository root. Each command starts with
+`npm ci`, builds both module formats, runs the local test suites and tests the
+packed SDK in a temporary project.
+
+```bash
+npm run test:dependencies -- earliest
+npm run test:dependencies -- locked
+npm run test:dependencies -- latest
+```
+
+- `earliest` installs the lower bound of each direct runtime dependency in
+  `package.json`. Keep the lower bounds at published versions.
+- `locked` uses the dependency tree in `package-lock.json`.
+- `latest` updates direct runtime dependencies within their declared ranges.
+
+The commands leave the selected dependencies in `node_modules`. Run `npm ci` to
+restore the locked versions. Keep the lock file current. Raise a lower bound
+only when the SDK needs a newer API or a fix. The minimum versions test
+compatibility. Use current releases for new installations.
+
+The minimum gRPC version has stream types compatible with Node.js. Day.js
+1.8.36 exports the duration type used in SDK declarations. Long 5.3.2 fixes
+decoding of 64-bit values from `bigint`. The `node` condition in `tsconfig.json`
+selects the Node.js declarations for YAML 2.0 in the CommonJS build.
+
+To test an existing build, run `npm run test:consumer`. This command uses
+`npm pack` and installs the archive with the same direct runtime versions as
+the local SDK. The consumer compiles and runs CommonJS and ECMAScript modules
+with TypeScript 6 and 7. It checks declaration files and uses only public SDK
+imports. It needs access to the npm registry.
+
 ## 🔍 Code quality, linting & formatting
 
 Use the project's npm scripts to check and fix style issues:

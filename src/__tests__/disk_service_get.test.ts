@@ -1,4 +1,4 @@
-import { credentials, Metadata, Server, ServerCredentials } from '@grpc/grpc-js';
+import { credentials, Metadata } from '@grpc/grpc-js';
 import Long from 'long';
 
 import { ResourceMetadata } from '../api/nebius/common/v1/index.js';
@@ -9,26 +9,11 @@ import {
   DiskServiceServiceDescription as DiskServiceService,
   GetDiskRequest,
 } from '../api/nebius/compute/v1/index.js';
-import { partialServiceImplementation } from '../test/grpc.js';
-
-// Start a gRPC server on an ephemeral port and return its address
-function startServerWithPort(
-  addImpl: (server: Server) => void,
-): Promise<{ server: Server; address: string }> {
-  return new Promise((resolve, reject) => {
-    const server = new Server();
-    addImpl(server);
-    server.bindAsync('127.0.0.1:0', ServerCredentials.createInsecure(), (err, port) => {
-      if (err) return reject(err);
-      // server.start(); // deprecated in @grpc/grpc-js, binding starts the server
-      resolve({ server, address: `127.0.0.1:${port}` });
-    });
-  });
-}
+import { partialServiceImplementation, startServer } from '../test/grpc.js';
 
 describe('DiskService gRPC mock - get', () => {
   test('get returns mocked disk', async () => {
-    const { server, address } = await startServerWithPort((server) => {
+    const { server, address } = await startServer((server) => {
       const impl = partialServiceImplementation<DiskServiceServer>({
         get: (call, callback) => {
           const req: GetDiskRequest = call.request;

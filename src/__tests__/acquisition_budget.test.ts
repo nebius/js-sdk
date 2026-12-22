@@ -11,6 +11,7 @@ import { FederationAccountBearer } from '../runtime/token/federation_account.js'
 import { FederationBearer } from '../runtime/token/federation_bearer/index.js';
 import { AsyncRenewableBearer } from '../runtime/token/file_cache/async_renewable_bearer.js';
 import { RenewableFileCacheBearer } from '../runtime/token/file_cache/renewable_bearer.js';
+import { ThrottledTokenCache } from '../runtime/token/file_cache/throttled_token_cache.js';
 import { CachedImpersonatedBearer, ImpersonatedBearer } from '../runtime/token/impersonated.js';
 import { RenewableBearer } from '../runtime/token/renewable.js';
 import { StaticBearer } from '../runtime/token/static.js';
@@ -44,6 +45,157 @@ function mockExchange() {
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
+});
+
+function renewalFixture(cache: string, safetyMinRemainingMs?: number) {
+  jest.useFakeTimers();
+  // Keep disk I/O out of the scheduling tests.
+  jest.spyOn(ThrottledTokenCache.prototype, 'get').mockResolvedValue(undefined);
+  jest.spyOn(ThrottledTokenCache.prototype, 'set').mockResolvedValue(undefined);
+  const source = new BudgetBearer();
+  const receiver = source.receiver();
+  const fetch = jest.spyOn(receiver, 'fetch');
+  jest.spyOn(source, 'receiver').mockReturnValue(receiver);
+  const bearer =
+    cache === 'memory'
+      ? new RenewableBearer(source, { jitterFraction: 0 })
+      : new AsyncRenewableBearer(new NamedBearer(source, 'test/budget'), {
+          jitterFraction: 0,
+          safetyMinRemainingMs,
+        });
+  return { bearer, fetch };
+}
+
+test.each(['memory', 'file'])(
+  '%s renewal uses only the initiating caller options and resets the background budget',
+  async (cache) => {
+    const { bearer, fetch } = renewalFixture(cache);
+    const first = { renewSynchronous: true, renewRequestTimeoutMs: 111 };
+    const second = { renewSynchronous: true, renewRequestTimeoutMs: 222 };
+    try {
+      const [a, b] = await Promise.all([
+        bearer.fetch(undefined, first),
+        bearer.fetch(undefined, second),
+      ]);
+      expect(a).toBe(b);
+      expect(fetch.mock.calls).toEqual([[111, first]]);
+
+      bearer.requestRenewal();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(fetch.mock.calls).toEqual([
+        [111, first],
+        [5_000, undefined],
+      ]);
+    } finally {
+      await bearer.close();
+    }
+  },
+);
+
+test.each(['memory', 'file'])(
+  '%s starts a new forced renewal as soon as the previous waiter returns',
+  async (cache) => {
+    const { bearer, fetch } = renewalFixture(cache);
+    try {
+      await bearer.fetch(100);
+      const next = new Token('new', new Date(Date.now() + 3_600_000));
+      fetch.mockResolvedValueOnce(next);
+      const result = expect(bearer.fetch(100, { renewRequired: true })).resolves.toBe(next);
+      await Promise.all([result, jest.advanceTimersByTimeAsync(100)]);
+    } finally {
+      await bearer.close();
+    }
+  },
+);
+
+test.each(['memory', 'file'])(
+  '%s async joiner times out on stale data and requests a retry if the shared attempt fails',
+  async (cache) => {
+    const { bearer, fetch } = renewalFixture(cache);
+    try {
+      await bearer.fetch(undefined, { renewSynchronous: true });
+      fetch.mockImplementationOnce(async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+        throw new Error('try again');
+      });
+      const forced = { renewRequired: true, renewSynchronous: true, renewRequestTimeoutMs: 111 };
+      const initiator = expect(bearer.fetch(undefined, forced)).rejects.toThrow('try again');
+      const joiner = expect(bearer.fetch(10, { renewRequired: true })).rejects.toThrow(
+        'Timeout waiting fresh token',
+      );
+      await Promise.all([initiator, joiner, jest.advanceTimersByTimeAsync(20)]);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await jest.advanceTimersByTimeAsync(1_000);
+      expect(fetch).toHaveBeenNthCalledWith(3, 5_000, undefined);
+    } finally {
+      await bearer.close();
+    }
+  },
+);
+
+test.each([false, true])(
+  'a fast first renewal waits for the proactive refresh (sync=%s)',
+  async (renewSynchronous) => {
+    const { bearer, fetch } = renewalFixture('memory');
+    try {
+      await bearer.fetch(undefined, { renewSynchronous });
+      // The source token lasts one hour. The default refresh point is 90% of its lifetime.
+      await jest.advanceTimersByTimeAsync(54 * 60_000 - 1);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      await bearer.close();
+    }
+  },
+);
+
+test.each(['memory', 'file'])(
+  '%s refresh waits for a long-lived token and close cancels a partially elapsed delay',
+  async (cache) => {
+    const day = 86_400_000;
+    // Align the file cache margin with the memory cache's 90% refresh point.
+    const { bearer, fetch } = renewalFixture(cache, 3 * day);
+    try {
+      await bearer.fetch(undefined, { renewSynchronous: true });
+      fetch.mockImplementation(async () => new Token('long', new Date(Date.now() + 30 * day)));
+      await bearer.fetch(undefined, { renewSynchronous: true, renewRequired: true });
+      const start = Date.now();
+      // Check the first wakeup before advancing weeks to catch a 1 ms timer loop.
+      await jest.advanceTimersToNextTimerAsync();
+      expect(Date.now() - start).toBeGreaterThan(day);
+      await jest.advanceTimersByTimeAsync(start + 27 * day - 1 - Date.now());
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      await jest.advanceTimersByTimeAsync(25 * day);
+    } finally {
+      await bearer.close();
+    }
+    expect(jest.getTimerCount()).toBe(0);
+  },
+);
+
+test('a failed shared renewal retries once with the background budget after backoff', async () => {
+  const { bearer, fetch } = renewalFixture('memory');
+  fetch.mockRejectedValueOnce(new Error('try again'));
+  try {
+    const options = { renewSynchronous: true, renewRequestTimeoutMs: 111 };
+    const results = await Promise.allSettled([
+      bearer.fetch(undefined, options),
+      bearer.fetch(undefined, { ...options, renewRequestTimeoutMs: 222 }),
+    ]);
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    await jest.advanceTimersByTimeAsync(999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(fetch.mock.calls).toEqual([
+      [111, options],
+      [5_000, undefined],
+    ]);
+  } finally {
+    await bearer.close();
+  }
 });
 
 test.each([undefined, 0, -1, 12_000])(

@@ -4,7 +4,7 @@ import http from 'http';
 import os from 'os';
 import { join } from 'path';
 
-import { Metadata, Server, ServerCredentials } from '@grpc/grpc-js';
+import { Metadata, type Server } from '@grpc/grpc-js';
 import Long from 'long';
 
 import {
@@ -23,24 +23,7 @@ import {
 import { Config } from '../runtime/cli_config.js';
 import { Basic, Chain } from '../runtime/resolver.js';
 import { SDK } from '../sdk.js';
-import { partialServiceImplementation } from '../test/grpc.js';
-
-// Start a gRPC server on an ephemeral port and return its address
-function startServer(
-  addImpl: (server: Server) => void,
-): Promise<{ server: Server; address: string }> {
-  return new Promise((resolve, reject) => {
-    const server = new Server();
-    addImpl(server);
-    server.bindAsync('127.0.0.1:0', ServerCredentials.createInsecure(), (err, port) => {
-      if (err) return reject(err);
-      resolve({ server, address: `127.0.0.1:${port}` });
-    });
-    (server as any).http2Servers.forEach((s: http.Server) => {
-      s.unref();
-    });
-  });
-}
+import { partialServiceImplementation, startServer } from '../test/grpc.js';
 
 describe('authorization integration (mock gRPC)', () => {
   let tmpDir: string;
@@ -103,7 +86,8 @@ describe('authorization integration (mock gRPC)', () => {
       customSetTimeout.__promisify__ = (ms: number, value: any, opts: any) =>
         oldSetTimeout.__promisify__(ms, value, opts);
       global.clearTimeout = (timer: any) => {
-        (timer as any)?.remove();
+        // gRPC can also clear timers created outside this test's tracker.
+        timer?.remove?.();
         return oldClearTimeout(timer);
       };
 
@@ -229,16 +213,8 @@ describe('authorization integration (mock gRPC)', () => {
       );
       return ret;
     } finally {
-      compute.server.unbind(compute.address);
       compute.server.forceShutdown();
-      const promises: Promise<void>[] = [];
-      promises.push(new Promise<void>((resolve) => compute.server.tryShutdown(() => resolve())));
-      if (iam) {
-        iam.server.unbind(iam.address);
-        iam.server.forceShutdown();
-        promises.push(new Promise<void>((resolve) => iam.server.tryShutdown(() => resolve())));
-      }
-      await Promise.all(promises);
+      iam?.server.forceShutdown();
     }
   }
 

@@ -4,24 +4,9 @@ import os from 'os';
 import { join, resolve } from 'path';
 import { pathToFileURL } from 'url';
 
-import { Server, ServerCredentials } from '@grpc/grpc-js';
+import { startServer } from '../test/grpc.js';
 
 // We deliberately import from the built ESM and API/runtime subpaths to verify the build output.
-
-// Helper: start a gRPC server on an ephemeral port and return its address
-function startServer(
-  addImpl: (server: Server) => void,
-): Promise<{ server: Server; address: string }> {
-  return new Promise((resolve, reject) => {
-    const server = new Server();
-    addImpl(server);
-    server.bindAsync('127.0.0.1:0', ServerCredentials.createInsecure(), (err, port) => {
-      if (err) return reject(err);
-      server.start();
-      resolve({ server, address: `127.0.0.1:${port}` });
-    });
-  });
-}
 
 describe('build integration (ESM bundle)', () => {
   test('loads SDK + Config from dist/esm and lists disks via mock service', async () => {

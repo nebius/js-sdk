@@ -1,4 +1,4 @@
-import { credentials, Metadata, Server, ServerCredentials, status } from '@grpc/grpc-js';
+import { credentials, Metadata, status } from '@grpc/grpc-js';
 
 import {
   DiskServiceBaseClient as DiskServiceClient,
@@ -6,24 +6,11 @@ import {
   DiskServiceServiceDescription as DiskServiceService,
   GetDiskRequest,
 } from '../api/nebius/compute/v1/index.js';
-import { partialServiceImplementation } from '../test/grpc.js';
-
-function startServerWithPort(
-  addImpl: (server: Server) => void,
-): Promise<{ server: Server; address: string }> {
-  return new Promise((resolve, reject) => {
-    const server = new Server();
-    addImpl(server);
-    server.bindAsync('127.0.0.1:0', ServerCredentials.createInsecure(), (err, port) => {
-      if (err) return reject(err);
-      resolve({ server, address: `127.0.0.1:${port}` });
-    });
-  });
-}
+import { partialServiceImplementation, startServer } from '../test/grpc.js';
 
 describe('DiskService timeout', () => {
   test('deadline exceeded', async () => {
-    const { server, address } = await startServerWithPort((server) => {
+    const { server, address } = await startServer((server) => {
       const impl = partialServiceImplementation<DiskServiceServer>({
         get: (call, callback) => {
           // Delay longer than client deadline
