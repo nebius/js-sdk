@@ -1,4 +1,3 @@
-import { Server, ServerCredentials } from '@grpc/grpc-js';
 import Long from 'long';
 
 import { Status } from '../api/google/rpc/index.js';
@@ -23,20 +22,7 @@ import { Operation as OperationWrapper } from '../runtime/operation.js';
 import { dayjs } from '../runtime/protos/core.js';
 import { Basic } from '../runtime/resolver.js';
 import { SDK } from '../sdk.js';
-import { partialServiceImplementation } from '../test/grpc.js';
-
-function startServerWithPort(
-  addImpl: (server: Server) => void,
-): Promise<{ server: Server; address: string; port: number }> {
-  return new Promise((resolve, reject) => {
-    const server = new Server();
-    addImpl(server);
-    server.bindAsync('127.0.0.1:0', ServerCredentials.createInsecure(), (err, port) => {
-      if (err) return reject(err);
-      resolve({ server, address: `127.0.0.1:${port}`, port });
-    });
-  });
-}
+import { partialServiceImplementation, startServer } from '../test/grpc.js';
 
 function workDone(total: number, done: number): ProgressTracker_WorkDone {
   return ProgressTracker_WorkDone.create({
@@ -154,7 +140,7 @@ describe('Operation progress tracker', () => {
     const responses = [op1, op2, op3, op4, op5, op6];
     let index = 0;
 
-    const { server, address } = await startServerWithPort((server) => {
+    const { server, address } = await startServer((server) => {
       const impl = partialServiceImplementation<OperationServiceServer>({
         get: (call, callback) => {
           const req = call.request as GetOperationRequest;
@@ -262,7 +248,7 @@ describe('Operation progress tracker', () => {
 
 describe('mlflow v1alpha1 operations', () => {
   test('cluster create returns operation without tracker', async () => {
-    const { server, address } = await startServerWithPort((server) => {
+    const { server, address } = await startServer((server) => {
       const impl = partialServiceImplementation<MlflowClusterServiceServer>({
         create: (_c, cb) => {
           cb(null, OperationAlpha.create({ id: 'mlflow-op-1', createdAt: dayjs(0) }));

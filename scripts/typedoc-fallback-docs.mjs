@@ -1,3 +1,4 @@
+import { Minimatch } from 'minimatch';
 import { Comment, Converter, ReflectionKind } from 'typedoc';
 
 const documentedKinds =
@@ -248,6 +249,13 @@ function addSignatureFallback(reflection) {
 }
 
 export function load(app) {
+  // The audit fixes require Minimatch 11 even for TypeDoc.
+  // TypeDoc 0.28 calls matchOne for each pattern row to decide which directories to visit.
+  // Minimatch 11 checks all rows in match(). Remove this when TypeDoc supports it.
+  Minimatch.prototype.matchOne ??= function (parts, _row, partial) {
+    return this.match(parts.join('/'), partial);
+  };
+
   app.converter.on(Converter.EVENT_RESOLVE_END, (context) => {
     let count = 0;
     for (const reflection of Object.values(context.project.reflections)) {

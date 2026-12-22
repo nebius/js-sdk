@@ -152,6 +152,32 @@ export class Cancelable {
 }
 
 /**
+ * Runs a callback after a delay in milliseconds without keeping Node.js alive.
+ * Returns a function that cancels the current timer, including any later chunk.
+ * @internal
+ */
+export function scheduleUnrefTimeout(callback: () => void, ms: number): () => void {
+  // Node converts larger delays to one millisecond. Keep the deadline across chunks.
+  const maxTimerMs = 2_147_483_647;
+  const longDelay = Number.isFinite(ms) && ms > maxTimerMs;
+  const deadline = performance.now() + ms;
+  let handle: NodeJS.Timeout;
+  const schedule = (remaining: number) => {
+    handle = setTimeout(
+      () => {
+        const left = deadline - performance.now();
+        if (longDelay && left > 0) schedule(left);
+        else callback();
+      },
+      longDelay ? Math.min(remaining, maxTimerMs) : remaining,
+    );
+    handle.unref?.();
+  };
+  schedule(ms);
+  return () => clearTimeout(handle);
+}
+
+/**
  * Rejects with {@link TimeoutError} if a promise does not settle in time.
  *
  * The source promise continues to run after a timeout. Its later result is
@@ -168,31 +194,15 @@ export class Cancelable {
  * ```
  */
 export function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
-  let handle: NodeJS.Timeout;
   return new Promise<T>((resolve, reject) => {
-    const maxTimerMs = 2_147_483_647;
-    const longDelay = Number.isFinite(ms) && ms > maxTimerMs;
-    const deadline = performance.now() + ms;
-    // Node converts larger delays to one millisecond. Keep the budget with bounded chunks.
-    const schedule = (remaining: number) => {
-      handle = setTimeout(
-        () => {
-          const left = deadline - performance.now();
-          if (longDelay && left > 0) schedule(left);
-          else reject(new TimeoutError());
-        },
-        longDelay ? Math.min(remaining, maxTimerMs) : remaining,
-      );
-      handle.unref?.();
-    };
-    schedule(ms);
+    const cancel = scheduleUnrefTimeout(() => reject(new TimeoutError()), ms);
     return Promise.resolve(promise).then(
       (result) => {
-        clearTimeout(handle);
+        cancel();
         resolve(result);
       },
       (err) => {
-        clearTimeout(handle);
+        cancel();
         reject(err);
       },
     );

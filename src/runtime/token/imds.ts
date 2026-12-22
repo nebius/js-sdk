@@ -20,6 +20,52 @@ import { custom, customJson } from '../util/logging.js';
 
 import type { AuthorizationOptions } from '../authorization/provider.js';
 
+const MAX_RESPONSE_BYTES = 64 * 1024;
+
+const TIMESTAMP =
+  /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?$/i;
+
+function parseExpiration(value: unknown): Date {
+  const match = typeof value === 'string' && TIMESTAMP.exec(value);
+  if (match) {
+    const [, date, time, offset = 'Z'] = match;
+    // Check the calendar date before applying the offset. Date rolls invalid days forward.
+    const utc = new Date(`${date}T${time}Z`);
+    if (Number.isFinite(utc.getTime()) && utc.toISOString().startsWith(date)) {
+      const expiration = new Date(`${date}T${time}${offset}`);
+      if (Number.isFinite(expiration.getTime())) return expiration;
+    }
+  }
+  throw new Error('IMDS response has an invalid or missing expires_at.');
+}
+
+async function readToken(response: Response): Promise<Token> {
+  if (!response.body) throw new Error('IMDS response has no body.');
+  const bytes = new Uint8Array(MAX_RESPONSE_BYTES);
+  let size = 0;
+  // Count decoded bytes even if Content-Length is missing. Early exit cancels the stream.
+  for await (const chunk of response.body) {
+    if (size + chunk.byteLength > MAX_RESPONSE_BYTES) {
+      throw new Error(`IMDS response exceeds ${MAX_RESPONSE_BYTES} bytes.`);
+    }
+    bytes.set(chunk, size);
+    size += chunk.byteLength;
+  }
+
+  let value: { access_token?: unknown; expires_at?: unknown };
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size));
+    value = JSON.parse(text);
+  } catch {
+    // Parser errors can contain parts of a credential.
+    throw new Error('IMDS response is not valid JSON.');
+  }
+  if (typeof value?.access_token !== 'string' || !value.access_token.trim()) {
+    throw new Error('IMDS response has no access token.');
+  }
+  return new Token(value.access_token, parseExpiration(value.expires_at));
+}
+
 /** Configures token acquisition from a Nebius-compatible HTTP metadata endpoint. */
 export interface IMDSOptions {
   /** Sets the HTTP attempt count. The default is three. */
@@ -115,7 +161,11 @@ export class IMDSBearer extends Bearer {
     return new IMDSReceiver(this);
   }
 
-  /** Fetches a token. Retries HTTP 429 and 5xx responses within one timeout budget. */
+  /**
+   * Fetches a token. Retries HTTP 429 and 5xx responses within one timeout budget.
+   * Rejects responses over 64 KiB or without a non-empty `access_token` and a valid
+   * ISO 8601 `expires_at` timestamp. A timestamp without an offset uses UTC.
+   */
   async fetchToken(timeoutMs?: number): Promise<Token> {
     const start = metricStart();
     const controller = new AbortController();
@@ -131,17 +181,7 @@ export class IMDSBearer extends Bearer {
           signal: controller.signal,
         });
         if (response.status === 200) {
-          const data: unknown = await response.json();
-          const value = data as { access_token?: unknown; expires_at?: unknown };
-          if (typeof value?.access_token !== 'string' || !value.access_token.trim()) {
-            throw new Error('IMDS response has no access token.');
-          }
-          const expiration =
-            typeof value.expires_at === 'string' ? new Date(value.expires_at) : undefined;
-          if (expiration && !Number.isFinite(expiration.getTime())) {
-            throw new Error('IMDS expiration is invalid.');
-          }
-          const token = new Token(value.access_token, expiration);
+          const token = await readToken(response);
           this.metrics.tokenAcquire(METRIC_RESULT_SUCCESS, metricDurationMs(start), attempt);
           this.metrics.tokenLifetime(token);
           return token;

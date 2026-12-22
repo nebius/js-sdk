@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { Metadata, Server, ServerCredentials, status } from '@grpc/grpc-js';
+import { Metadata, status } from '@grpc/grpc-js';
 
 import { FieldDescriptorProto, FieldOptions } from '../api/google/protobuf/index.js';
 import { Status } from '../api/google/rpc/index.js';
@@ -66,6 +66,7 @@ import { ServiceAccountBearer } from '../runtime/token/service_account.js';
 import { StaticBearer } from '../runtime/token/static.js';
 import { Logger } from '../runtime/util/logging.js';
 import { SDK } from '../sdk.js';
+import { startServer } from '../test/grpc.js';
 
 function concat(...parts: Uint8Array[]): Uint8Array {
   return new Uint8Array(Buffer.concat(parts));
@@ -125,26 +126,22 @@ describe('reviewed SDK parity edge cases', () => {
   test.each(['get', 'list'] as const)(
     'generated operation %s retains validation errors over gRPC',
     async (method) => {
-      const server = new Server();
       const malformed = OperationProto.create({ id: '' });
-      server.addService(OperationServiceServiceDescription, {
-        get: (_call: unknown, callback: (err: null, response: OperationProto) => void) =>
-          callback(null, malformed),
-        list: (_call: unknown, callback: (err: null, response: ListOperationsResponse) => void) =>
-          callback(null, ListOperationsResponse.create({ operations: [malformed] })),
-      });
-      const port = await new Promise<number>((resolve, reject) => {
-        server.bindAsync('127.0.0.1:0', ServerCredentials.createInsecure(), (error, boundPort) =>
-          error ? reject(error) : resolve(boundPort),
-        );
+      const { server, address } = await startServer((srv) => {
+        srv.addService(OperationServiceServiceDescription, {
+          get: (_call: unknown, callback: (err: null, response: OperationProto) => void) =>
+            callback(null, malformed),
+          list: (_call: unknown, callback: (err: null, response: ListOperationsResponse) => void) =>
+            callback(null, ListOperationsResponse.create({ operations: [malformed] })),
+        });
       });
       const sdk = new SDK({
         userAgentPrefix: 'js-sdk-test',
         insecure: true,
-        resolver: new Basic('nebius.common.v1.OperationService', `127.0.0.1:${port}`),
+        resolver: new Basic('nebius.common.v1.OperationService', address),
       });
       try {
-        const service = new OperationService(sdk, `127.0.0.1:${port}`);
+        const service = new OperationService(sdk, address);
         const options = { authorizationDisable: true, RetryCount: 0 };
         const request =
           method === 'get'

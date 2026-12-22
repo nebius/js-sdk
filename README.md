@@ -32,7 +32,9 @@ npm run build
 ```
 
 The package supports Node.js versions 22 through 26. The release build uses
-Node.js 24.
+Node.js 24. You can use the published SDK from TypeScript 6 and 7 projects.
+See the [compatibility tests](https://github.com/nebius/js-sdk/blob/main/CONTRIBUTING.md#runtime-dependency-compatibility)
+for the dependency sets that CI checks.
 
 ## Import the SDK
 
@@ -151,7 +153,11 @@ const sdk = new SDK({
 const token = await sdk.getToken();
 ```
 
-The endpoint returns `access_token` and `expires_at`. Acquisition starts when a token is needed.
+The endpoint must return a JSON object of at most 64 KiB. Use a non-empty
+`access_token` string and an ISO 8601 timestamp for `expires_at`, for example
+`2030-01-01T00:00:00Z`. Include both the date and time. Use `Z`, a numeric
+offset such as `+02:00` or `+0200`, or omit the offset for UTC.
+Acquisition starts when a token is needed.
 `EnvBearer` defaults to `NEBIUS_IAM_TOKEN`. Environment credentials and CLI configuration remain opt-in.
 
 Explicit invalid credentials now fail during SDK construction. Unsupported credential shapes,
@@ -183,6 +189,10 @@ Each request requires a known selector. Each selected provider retains its own
 renewal and recovery behavior. SDK shutdown closes all providers.
 
 ### Migration from previous JS releases
+
+If you use a custom metadata endpoint, include `expires_at` in each successful
+response. The SDK now rejects missing or invalid expiration times and responses
+larger than 64 KiB.
 
 Interactive federation login requires a valid HTTP or HTTPS endpoint. The SDK
 uses HTTPS when the endpoint has no scheme. Use valid percent escapes in the
@@ -465,6 +475,10 @@ const updateRequest = UpdateBucketRequest.create({/* Set the fields to update. *
 const operation = await buckets.update(updateRequest, new Metadata(), callOptions);
 await operation.wait();
 ```
+
+Concurrent callers share one renewal. Only the caller that starts a synchronous
+renewal can set its `renewRequestTimeoutMs`. Background refreshes use the
+configured refresh budget. Call `await sdk.close()` to stop the refresh timers.
 
 See
 [`AuthorizationOptions`](https://nebius.github.io/js-sdk/interfaces/runtime_authorization_provider.AuthorizationOptions.html)

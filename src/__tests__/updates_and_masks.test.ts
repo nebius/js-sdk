@@ -1,4 +1,4 @@
-import { Metadata, Server, ServerCredentials } from '@grpc/grpc-js';
+import { Metadata } from '@grpc/grpc-js';
 import Long from 'long';
 
 import { Operation, ResourceMetadata } from '../api/nebius/common/v1/index.js';
@@ -19,21 +19,8 @@ import { attachMessageDescriptor, dayjs } from '../runtime/protos/index.js';
 import { resetMaskFromMessage } from '../runtime/resetmask.js';
 import { Basic } from '../runtime/resolver.js';
 import { SDK } from '../sdk.js';
-import { partialServiceImplementation } from '../test/grpc.js';
+import { partialServiceImplementation, startServer } from '../test/grpc.js';
 import { VERSION } from '../version.js';
-
-function startServerWithPort(
-  addImpl: (server: Server) => void,
-): Promise<{ server: Server; address: string; port: number }> {
-  return new Promise((resolve, reject) => {
-    const server = new Server();
-    addImpl(server);
-    server.bindAsync('127.0.0.1:0', ServerCredentials.createInsecure(), (err, port) => {
-      if (err) return reject(err);
-      resolve({ server, address: `127.0.0.1:${port}`, port });
-    });
-  });
-}
 
 function mdGetString(md: Metadata, key: string): string {
   const vals = md.get(key);
@@ -68,7 +55,7 @@ describe('updates and masks — DiskService.Update', () => {
   });
 
   test('idempotency, resetmask and user-agent composition', async () => {
-    const { server, address, port } = await startServerWithPort((server) => {
+    const { server, address } = await startServer((server) => {
       const impl = partialServiceImplementation<DiskServiceServer>({
         update: (call, callback) => {
           const req = call.request as UpdateDiskRequest;
@@ -162,7 +149,7 @@ describe('updates and masks — DiskService.Update', () => {
 // Port of test_update_list (adapted for Node.js)
 describe('updates and masks — InstanceService.Update with list field', () => {
   test('idempotency and resetmask for empty list', async () => {
-    const { server, address } = await startServerWithPort((server) => {
+    const { server, address } = await startServer((server) => {
       const impl = partialServiceImplementation<InstanceServiceServer>({
         update: (call, callback) => {
           const req = call.request as UpdateInstanceRequest;
