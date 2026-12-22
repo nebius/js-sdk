@@ -9,9 +9,9 @@ import { PKCE } from './pkce.js';
 /**
  * Receives one OAuth authorization code on a loopback HTTP server.
  *
- * The server binds to `127.0.0.1` on an available port. It accepts the code
- * only when the returned state matches the generated state. It then redirects
- * the browser to the Nebius sign-in confirmation page.
+ * The server tries `127.0.0.1`, then `::1` if IPv4 is unavailable. It accepts the code
+ * only when the returned state matches the generated state. It then shows the
+ * Nebius confirmation page in an iframe and tries to close the tab after 10 seconds.
  */
 export class CallbackHandler {
   private _code: string | null = null;
@@ -75,10 +75,36 @@ export class CallbackHandler {
               code: code ? code.slice(0, 3) + '...' : null,
               receivedState,
             });
-            res.statusCode = 302;
-            res.setHeader('Location', 'https://auth.nebius.com/ui/success');
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
             res.setHeader('Referrer-Policy', 'no-referrer');
-            res.end();
+            res.end(`<!doctype html>
+<html>
+<head>
+<title>Nebius sign-in</title>
+<style>iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: white; }</style>
+</head>
+<body>
+<p id="success">Sign-in successful. You can close this tab.</p>
+<iframe hidden title="Nebius sign-in confirmation"></iframe>
+<script>
+setTimeout(() => window.close(), 10000);
+history.replaceState(null, "", location.pathname);
+// The hosted page allows only the IPv4 loopback origin.
+if (location.hostname === "127.0.0.1") {
+  const frame = document.querySelector("iframe");
+  window.addEventListener("message", (event) => {
+    if (event.source === frame.contentWindow && event.origin === "https://auth.nebius.com" &&
+        event.data === "nebius:sign-in-ready") {
+      frame.hidden = false;
+      document.getElementById("success").hidden = true;
+    }
+  });
+  frame.src = "https://auth.nebius.com/ui/success";
+}
+</script>
+</body>
+</html>`);
             return;
           }
           this.logger?.trace('server_callback: login failed', {
@@ -103,15 +129,27 @@ export class CallbackHandler {
       }
     });
     this.logger?.trace('listenAndServe: starting server');
+    const server = this._server;
+    let host = '127.0.0.1';
     await new Promise<void>((resolve, reject) => {
-      this._server!.on('error', (err: Error) => {
+      server.once('listening', resolve);
+      server.on('error', (err: NodeJS.ErrnoException) => {
+        if (
+          !server.listening &&
+          host === '127.0.0.1' &&
+          (err.code === 'EADDRNOTAVAIL' || err.code === 'EAFNOSUPPORT')
+        ) {
+          host = '::1';
+          server.listen(0, host);
+          return;
+        }
         this._codePromiseReject?.(err);
         reject(err);
       });
-      this._server!.listen(0, '127.0.0.1', () => resolve());
+      server.listen(0, host);
     });
-    const addr = this._server.address() as AddressInfo;
-    this._addr = `http://127.0.0.1:${addr.port}`;
+    const addr = server.address() as AddressInfo;
+    this._addr = `http://${host === '::1' ? '[::1]' : host}:${addr.port}`;
     this.logger?.trace('listenAndServe: server started', { addr });
   }
 
